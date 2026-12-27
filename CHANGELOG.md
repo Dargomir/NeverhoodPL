@@ -39,4 +39,9 @@
 - licznik post�pu pokazuje pozycje rozpocz�te oraz liczb� zako�czonych, a nie tylko rozmiar bie��cego filtra;
 - dodany osobny skrypt korekty panelu �adowany po g��wnym interfejsie.
 
+## 0.3.5
+
+- wersja serwera jest pobierana z pliku `VERSION`, zamiast pozostawa� na sta�e jako 0.3.0;
+- konsola, endpoint health i nag��wek panelu pokazuj� t� sam� wersj�.
+
 
