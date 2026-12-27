@@ -17,6 +17,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent / "extracted"
+VERSION = (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf-8").strip()
 MAX_BODY = 128 * 1024
 MAX_RESPONSE = 2 * 1024 * 1024
 TRANSLATION_PROMPT = (
@@ -89,7 +90,7 @@ def call_provider(config: dict, source: str) -> dict:
         raise ApiError("Podaj klucz API.")
     if not key and provider in {"fabryka", "fabryka_router", "openai", "openrouter"}:
         raise ApiError("Podaj klucz API dla wybranego dostawcy.")
-    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "NeverhoodPL/0.3.0"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": f"NeverhoodPL/{VERSION}"}
     # The source text is the only project data transmitted. Settings and unrelated records are not sent.
     if style == "openai":
         url = endpoint(base, "/chat/completions")
@@ -187,7 +188,7 @@ class ReviewHandler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         if self.path == "/api/health":
-            return self._json(200, {"ok": True, "version": "0.3.0"})
+            return self._json(200, {"ok": True, "version": VERSION})
         if self.path == "/":
             self.path = "/review.html"
         super().do_GET()
@@ -220,7 +221,7 @@ def main():
     args = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), ReviewHandler)
     url = f"http://127.0.0.1:{server.server_port}/review.html"
-    print(f"Neverhood PL 0.3.0: {url}\nZatrzymanie: Ctrl+C", flush=True)
+    print(f"Neverhood PL {VERSION}: {url}\nZatrzymanie: Ctrl+C", flush=True)
     if not args.no_browser:
         threading.Timer(0.35, lambda: webbrowser.open(url)).start()
     try:
