@@ -33,4 +33,10 @@
 ## 0.1.0 - 2026-12-27
 - Ekstrakcja zasob�w BLB z obrazu p�yty, indeks tekst�w, audio i grafik.
 - Pierwszy lokalny panel przegl�du i edycji z zapisem i importem JSON.
+## 0.3.4
+
+- poprawiony podgl�d grafik: panel pr�buje tak�e `graphics_preview/<ID>.png`, gdy dane nie maj� �cie�ki podgl�du;
+- licznik post�pu pokazuje pozycje rozpocz�te oraz liczb� zako�czonych, a nie tylko rozmiar bie��cego filtra;
+- dodany osobny skrypt korekty panelu �adowany po g��wnym interfejsie.
+
 
