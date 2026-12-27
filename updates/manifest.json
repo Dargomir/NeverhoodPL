@@ -1,6 +1,6 @@
 {
-  "version": "0.3.5",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.5-update.zip",
-  "sha256": "85a4e2986799aea0e749779df41dc001cc8e5d95a63711650ef388c04607648a",
-  "notes": "Naprawiona instalacja review_fix.js, spójna wersja serwera i panelu oraz poprawiony podgląd grafik."
+  "version": "0.3.6",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.6-update.zip",
+  "sha256": "4c3caf170211ebc14df12fd78e067a3d35fa930dce425a256fd5c72636e1caad",
+  "notes": "Wbudowana poprawka podglądu grafik i licznika postępu; działa także przy aktualizacji ze starszego updatera."
 }
