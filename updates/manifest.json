@@ -1,0 +1,6 @@
+{
+  "version": "0.3.3",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.3-update.zip",
+  "sha256": "f309db291d428aaf5e2be25f2a7d0ef49cd93a0152baed3bef1880f8b7566339",
+  "notes": "Pierwsze publiczne wydanie aktualizatora Neverhood PL. Paczka zawiera wyłącznie kod narzędzia i panelu; lokalne zasoby, postępy i dane gry pozostają na komputerze użytkownika."
+}
