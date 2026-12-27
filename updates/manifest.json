@@ -1,6 +1,6 @@
 {
-  "version": "0.3.7",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.7-update.zip",
-  "sha256": "FED63B0F93AE8F8D4CA633EE1BF962EFDA39054768E7E124C7B235BA17BD6A04",
-  "notes": "Poprawiony dekoder NHI i diagnostyka brakujących podglądów grafik."
+  "version": "0.3.8",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.8-update.zip",
+  "sha256": "9DC3C32B42B89EC25BE5DBF7E99047A5B46CA047611E50040AED29412CBE4D56",
+  "notes": "Automatyczna ścieżka obrazu Neverhood.nrg na dysku F:."
 }
