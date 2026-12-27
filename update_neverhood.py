@@ -22,7 +22,7 @@ DEFAULT_VERSION = "0.3.2"
 TOP_LEVEL = {"README.md", "CHANGELOG.md", "review_server.py", "scan_audio.py", "scan_audio.bat",
              "extract_graphics.py", "extract_graphics.bat", "rebuild_review_data.py", "start_review.bat",
              "update_neverhood.py", "update_neverhood.bat", "VERSION", "neverhood-updater.json"}
-EXTRACTED = {"review.html", "review_data.js", "whisper_results.js"}
+EXTRACTED = {"review.html", "review_fix.js", "review_data.js", "whisper_results.js"}
 
 
 def version(value: str) -> tuple[int, ...]:
