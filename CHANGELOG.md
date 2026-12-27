@@ -44,4 +44,9 @@
 - wersja serwera jest pobierana z pliku `VERSION`, zamiast pozostawa� na sta�e jako 0.3.0;
 - konsola, endpoint health i nag��wek panelu pokazuj� t� sam� wersj�.
 
+## 0.3.6
+
+- poprawka podgl�du i licznika jest wbudowana bezpo�rednio w `review.html`, wi�c aktualizuje si� tak�e ze starszego updatera;
+- nie jest ju� zale�na od osobnego pliku `review_fix.js`.
+
 
