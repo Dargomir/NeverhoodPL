@@ -1,6 +1,6 @@
 {
-  "version": "0.3.6",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.6-update.zip",
-  "sha256": "4c3caf170211ebc14df12fd78e067a3d35fa930dce425a256fd5c72636e1caad",
-  "notes": "Wbudowana poprawka podglądu grafik i licznika postępu; działa także przy aktualizacji ze starszego updatera."
+  "version": "0.3.7",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.7-update.zip",
+  "sha256": "FED63B0F93AE8F8D4CA633EE1BF962EFDA39054768E7E124C7B235BA17BD6A04",
+  "notes": "Poprawiony dekoder NHI i diagnostyka brakujących podglądów grafik."
 }
