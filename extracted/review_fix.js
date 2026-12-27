@@ -43,5 +43,9 @@
   };
   changeMode(mode);
   updateProgress();
+  fetch('/api/health', {cache: 'no-store'}).then(response => response.json()).then(info => {
+    const version = document.querySelector('.version');
+    if (version && info.version) version.textContent = info.version;
+  }).catch(() => {});
 })();
 
