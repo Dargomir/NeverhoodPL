@@ -1,6 +1,6 @@
 {
-  "version": "0.3.8",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.8-update.zip",
-  "sha256": "9DC3C32B42B89EC25BE5DBF7E99047A5B46CA047611E50040AED29412CBE4D56",
-  "notes": "Automatyczna ścieżka obrazu Neverhood.nrg na dysku F:."
+  "version": "0.3.9",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.9-update.zip",
+  "sha256": "3A89FD704A8B4130565D111A6CA6DE73CA7C93EF570DB41A5BA8CC50A0B19323",
+  "notes": "Aktualizator pobiera świeży manifest bez używania cache."
 }
