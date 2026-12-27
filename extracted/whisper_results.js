@@ -1,0 +1,2 @@
+window.NEVERHOOD_WHISPER_EDITS = {};
+
