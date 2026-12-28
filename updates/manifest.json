@@ -1,7 +1,7 @@
 {
-  "version": "0.3.49",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/6248347e41daa5925595e3eaf71d12916b0955e7/releases/NeverhoodPL-0.3.49-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/f2d517bde93796854931b64b3b9bd0c61febc968",
-  "sha256": "6d1a342e7db4ef64b11fc2b2be247759ac797578fd0c2008dc36e6abb4cc8558",
-  "notes": "Queue item X removal and bulk removal of selected items."
+  "version": "0.3.50",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/226c51c396eba7afb071f071935aea9b1534b8ce/releases/NeverhoodPL-0.3.50-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/95aa5da99ce106025a0de96fe22f764ea7ac2962",
+  "sha256": "61183faf52eccbed1a2b278903f0ad2e902e575702389916aa9268e376843033",
+  "notes": "Category view replaces individual graphic preview."
 }
