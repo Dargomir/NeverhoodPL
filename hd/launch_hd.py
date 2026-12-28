@@ -83,7 +83,7 @@ def main():
     filter_mode = {"nearest": 0, "linear": 1, "enhanced": 2}[args.filter]
     config.write_text(f"[scummvm]\nneverhood_hd_scale={args.scale}\n"
                       f"neverhood_hd_filter={filter_mode}\nneverhood_hd_probe={'true' if args.probe else 'false'}\n"
-                      "fullscreen=false\n", encoding="utf-8")
+                      "gui_theme=modern\nfullscreen=false\n", encoding="utf-8")
     result = subprocess.run([str(exe), f"--config={config}", f"--path={data}",
                              f"--extrapath={HERE}", f"--savepath={saves}", "neverhood:neverhood"], cwd=HERE)
     if result.returncode:
