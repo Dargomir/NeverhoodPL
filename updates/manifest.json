@@ -1,7 +1,7 @@
 {
-  "version": "0.3.50",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/226c51c396eba7afb071f071935aea9b1534b8ce/releases/NeverhoodPL-0.3.50-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/95aa5da99ce106025a0de96fe22f764ea7ac2962",
-  "sha256": "61183faf52eccbed1a2b278903f0ad2e902e575702389916aa9268e376843033",
-  "notes": "Category view replaces individual graphic preview."
+  "version": "0.3.54",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/b16d9acd8537c35963b6ab472aea320fa8905158/releases/NeverhoodPL-0.3.54-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/96b5c0e6b04ee75fa96857e441e4467b8bc0ff26",
+  "sha256": "4eafa13f7ba653ab1169165980914e35b07b57fa5f3a8f7280a155ce17a1b848",
+  "notes": "Category colors: green accepted, purple queued, gray untouched."
 }
