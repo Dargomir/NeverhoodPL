@@ -1,0 +1,34 @@
+name: Neverhood HD prototype compile
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'hd/**'
+      - '.github/workflows/neverhood-hd.yml'
+permissions:
+  contents: read
+jobs:
+  compile-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libsdl2-dev libpng-dev zlib1g-dev libjpeg-dev
+      - name: Fetch pinned upstream
+        run: |
+          git init upstream
+          git -C upstream remote add origin https://github.com/scummvm/scummvm.git
+          git -C upstream fetch --depth 1 origin 385dc72fe302b4b09b967ab4fd9cb47e5c4ae647
+          git -C upstream checkout --detach FETCH_HEAD
+          python3 hd/apply_scummvm_hd.py upstream
+      - name: Configure and compile
+        working-directory: upstream
+        run: |
+          ./configure --disable-all-engines --enable-engine=neverhood --disable-detection-full --disable-debug
+          make -j2
+      - name: Binary smoke test
+        working-directory: upstream
+        run: ./scummvm --version
