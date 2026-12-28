@@ -1,5 +1,8 @@
 # Changelog Neverhood PL
 
+## 0.3.21
+- Podgląd oryginału i wygenerowanej grafiki pokazuje teraz dokładną rozdzielczość w pikselach.
+
 ## 0.3.20
 - Skrypty BAT przechodzą automatycznie na `python`, gdy launcher `py -3` nie ma aktywnej instalacji Pythona.
 

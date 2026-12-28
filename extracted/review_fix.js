@@ -19,6 +19,11 @@
   layoutPreview.hidden = true;
   layoutPreview.alt = 'Podgląd wygenerowanej wersji 4K';
   layoutPreview.style.cssText = 'max-width:100%;max-height:520px;object-fit:contain;background:#111;border:1px solid #48524c;margin-top:10px;image-rendering:auto;cursor:zoom-in';
+  layoutPreview.onload = () => {
+    if (layoutPreview.naturalWidth && layoutPreview.naturalHeight) {
+      generatedLabel.textContent = `Wygenerowana wersja 4K (${layoutPreview.naturalWidth} × ${layoutPreview.naturalHeight} px)`;
+    }
+  };
   const originalLabel = document.createElement('div');
   originalLabel.textContent = 'Oryginał';
   originalLabel.className = 'note';
@@ -149,7 +154,7 @@
     originalOpen(item);
     if (!mode.startsWith('graphics')) return;
     const value = current(item);
-    originalLabel.textContent = 'Oryginał' + (value.width && value.height ? ` (${value.width} × ${value.height})` : '');
+    originalLabel.textContent = 'Oryginał' + (value.width && value.height ? ` (${value.width} × ${value.height} px)` : '');
     generatedLabel.textContent = 'Wygenerowana wersja — pojawi się po zakończeniu';
     setLayoutButtons(false);
     layoutResults.replaceChildren();
