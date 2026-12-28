@@ -25,7 +25,18 @@
     const saveGraphicSettings=()=>{graphicConfig={provider:$('graphicProvider').value,apiKey:$('graphicApiKey').value.trim(),model:$('graphicModel').value,projectId:$('graphicProjectId').value.trim(),location:$('graphicLocation').value.trim()||'europe-west4',serviceAccountJson:$('graphicServiceAccount').value.trim()};localStorage.setItem('neverhoodpl-graphic-ai-v1',JSON.stringify(graphicConfig));};
     form.addEventListener('submit',()=>{saveGraphicSettings()});
     const dialog=$('settingsDialog');dialog.addEventListener('click',event=>{if(event.target===dialog){saveGraphicSettings();if(form.requestSubmit)form.requestSubmit();else dialog.close()}});
-    $('checkGraphicSettings').onclick=async()=>{const button=$('checkGraphicSettings');button.disabled=true;$('graphicSettingsMessage').textContent='Sprawdzam konfigurację…';try{if($('graphicProvider').value==='replicate'){const token=$('graphicApiKey').value.trim();if(!token)throw Error('Wklej token Replicate przed sprawdzeniem.');const response=await fetch('/api/replicate-check',{headers:{'X-Replicate-Token':token}});const result=await response.json();if(!response.ok||result.error)throw Error(result.error||'Błąd połączenia');$('graphicSettingsMessage').textContent='Połączenie z Replicate działa'+(result.username?' — konto: '+result.username:'')+'.'}else{const project=$('graphicProjectId').value.trim();if(!project)throw Error('Podaj Google Cloud Project ID.');const response=await fetch('/api/vertex-check');const result=await response.json();if(!response.ok||result.error)throw Error(result.error||'Błąd ADC');$('graphicSettingsMessage').textContent=result.message||'Lokalne poświadczenia ADC działają.'}}catch(error){$('graphicSettingsMessage').textContent=error.message}finally{button.disabled=false}};
+    $('checkGraphicSettings').onclick=async()=>{
+      const button=$('checkGraphicSettings'),message=$('graphicSettingsMessage');button.disabled=true;message.textContent='Sprawdzam konfigurację…';
+      try{
+        const vertex=$('graphicProvider').value==='vertex',headers={'Content-Type':'application/json'};
+        if(vertex){if(!$('graphicProjectId').value.trim())throw Error('Podaj Google Cloud Project ID.');}
+        else{const token=$('graphicApiKey').value.trim();if(!token)throw Error('Wklej token Replicate przed sprawdzeniem.');headers['X-Replicate-Token']=token;}
+        const response=await fetch(vertex?'/api/vertex-check':'/api/replicate-check',{method:'POST',headers,body:'{}'});
+        let result;try{result=await response.json()}catch{throw Error('Serwer nie zwrócił JSON (HTTP '+response.status+'). Zrestartuj panel po aktualizacji.')}
+        if(!response.ok||result.error)throw Error(result.error||'Błąd połączenia');
+        message.textContent=vertex?(result.message||'Lokalne poświadczenia ADC działają.'):'Połączenie z Replicate działa'+(result.username?' — konto: '+result.username:'')+'.';
+      }catch(error){message.textContent=error.message}finally{button.disabled=false}
+    };
   }
   setupAiSettingsTabs();
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
@@ -42,7 +53,7 @@
   wideMethod.value='wide_texture';
   element4k.textContent = 'Przeskaluj pod 4K';
   widescreen4k.textContent = 'Przeskaluj pod 4K 16:9';
-  const external4k=document.createElement('button'); external4k.type='button'; external4k.textContent='Test zewnętrzne API'; external4k.title='Jednorazowy test Replicate FLUX Fill; wymaga tokenu Replicate w ustawieniach.';
+  const external4k=document.createElement('button'); external4k.type='button'; external4k.textContent='Test zewnętrzne API'; external4k.title='Test 16:9 przez dostawcę wybranego w Ustawieniach AI → Grafiki. Niezależny od lokalnej metody 16:9.';
   element4k.title = 'Wymiary oryginalnego elementu × 4,5; przezroczystość zachowana';
   widescreen4k.title = '3840 × 2160: rozszerz wybraną metodą';
   graphicActions.insertBefore(element4k, $('uploadGraphic'));
@@ -272,11 +283,11 @@
   };
   const setLayoutButtons = enabled => {
     sourceUsable=!!enabled;
-    element4k.disabled = widescreen4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
+    element4k.disabled = widescreen4k.disabled = external4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
     syncRetry();
   };
   const kindOfVersion = file => file.includes('_wide_ai_texture_')?'wide_texture':file.includes('_wide_ai_detail_')?'wide_detail':file.includes('_wide_')?'wide':'element';
-  const labelOfVersion = (file,index,total) => `Wersja ${total-index} · ${file.includes('_ai_')?'AI':'własna / ręczna'} · ${kindOfVersion(file)==='wide_texture'?'16:9 struktura':kindOfVersion(file)==='wide_detail'?'16:9 dwuetapowy':kindOfVersion(file)==='wide'?'16:9 szybki':'element'}`;
+  const labelOfVersion = (file,index,total) => `Wersja ${total-index} · ${file.includes('_wide_ai_vertex_')?'Vertex AI · 16:9':file.includes('_wide_ai_replicate_')?'Replicate · 16:9':(file.includes('_ai_')?'AI':'własna / ręczna')+' · '+(kindOfVersion(file)==='wide_texture'?'16:9 struktura':kindOfVersion(file)==='wide_detail'?'16:9 dwuetapowy':kindOfVersion(file)==='wide'?'16:9 szybki':'element')}`;
   function versionFeedback(message,error=false){versionNotice.textContent=message;versionNotice.className='note graphic-version-notice'+(error?' error':'');}
   function updateVersionMenu() {
     versionList.replaceChildren();
@@ -381,22 +392,44 @@
   }
   element4k.onclick = () => createLayout('element');
   widescreen4k.onclick = () => createLayout(wideKind(wideMethod.value));
+  const externalMessages=new Map();
   external4k.onclick = async () => {
-    if(!selected || !sourceUsable || runningLayouts.size || queueRunning)return;
-    try{graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')}}catch{}
-    const vertex=graphicConfig.provider==='vertex';
-    if(vertex && !graphicConfig.projectId){layoutInfo.textContent='Podaj Google Cloud Project ID w ustawieniach Grafik.';return;}
-    if(!vertex && !graphicConfig.apiKey){layoutInfo.textContent='W Ustawieniach Grafik zapisz token Replicate.';return;}
-    if(!token){layoutInfo.textContent='W Ustawieniach AI wybierz Replicate FLUX Fill i wklej token API.';return;}
-    const item=selected,image=$('graphicImage');setLayoutButtons(false);layoutProgress.hidden=false;layoutProgress.removeAttribute('value');layoutInfo.textContent='Replicate FLUX Fill: wysyłanie testu…';
+    const item=selected,image=$('graphicImage');
+    if(!item||!mode.startsWith('graphics')||!sourceUsable||image.hidden||!image.naturalWidth||runningLayouts.size||queueRunning){
+      layoutInfo.textContent='Wybierz grafikę z podglądem i poczekaj na zakończenie bieżącego zadania.';return;
+    }
+    const id=item.id, description=prompt.value||'';
+    const visible=()=>selected?.id===id&&mode.startsWith('graphics');
+    const report=message=>{externalMessages.set(id,message);if(visible())layoutInfo.textContent=message};
+    runningLayouts.add(id);setLayoutButtons(false);syncQueue();
+    layoutProgress.hidden=false;layoutProgress.removeAttribute('value');
+    external4k.textContent='Trwa test API…';
+    report('Przygotowanie testu zewnętrznego API…');
     try{
-      const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-      const endpoint=vertex?'/api/graphic-vertex':'/api/graphic-external';const headers={'Content-Type':'image/png'};if(vertex){headers['X-Vertex-Project']=graphicConfig.projectId;headers['X-Vertex-Location']=graphicConfig.location||'europe-west4'}else headers['X-Replicate-Token']=graphicConfig.apiKey;
-      const response=await fetch(endpoint+'?id='+encodeURIComponent(item.id)+'&prompt='+encodeURIComponent(prompt.value||''),{method:'POST',headers,body:blob});
-      const result=await response.json();if(!response.ok)throw Error(result.error||'Nie udało się wykonać testu zewnętrznego API.');
-      updateEdit(item.id,{hd_queue_last_file:result.file,hd_queue_state:'done'});layoutInfo.textContent='Wynik zewnętrznego API zapisany. Oryginał pozostał bez zmian.';await showLayouts(item.id,result.file);
-    }catch(error){layoutInfo.textContent=error.message||'Błąd zewnętrznego API.'}finally{layoutProgress.hidden=true;setLayoutButtons(!image.hidden&&image.complete)}
+      graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')};
+      const vertex=graphicConfig.provider==='vertex';
+      const provider=vertex?'Google Vertex AI / Imagen':'Replicate / FLUX Fill';
+      if(vertex&&!graphicConfig.projectId)throw Error('Podaj Google Cloud Project ID w ustawieniach Grafik.');
+      if(!vertex&&!graphicConfig.apiKey)throw Error('W ustawieniach Grafik zapisz token Replicate.');
+      const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+      const ctx=canvas.getContext('2d');if(!ctx)throw Error('Nie można odczytać obrazu.');ctx.drawImage(image,0,0);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('Nie można przygotować PNG.');
+      const endpoint=vertex?'/api/graphic-vertex':'/api/graphic-external';
+      const headers={'Content-Type':'image/png'};
+      if(vertex){headers['X-Vertex-Project']=graphicConfig.projectId;headers['X-Vertex-Location']=graphicConfig.location||'europe-west4'}else headers['X-Replicate-Token']=graphicConfig.apiKey;
+      const stage=provider+': wysłano zadanie do lokalnego serwera. Oczekiwanie na wynik API i skalowanie 4K…';
+      queueStages.set(id,stage);report(stage);
+      const response=await fetch(endpoint+'?id='+encodeURIComponent(id)+'&prompt='+encodeURIComponent(description),{method:'POST',headers,body:blob});
+      let result;try{result=await response.json()}catch{throw Error('Serwer nie zwrócił JSON (HTTP '+response.status+'). Sprawdź wersję serwera i jego konsolę.')}
+      if(!response.ok||result.error||!result.file)throw Error(result.error||'Nie udało się wykonać testu zewnętrznego API.');
+      if(visible()){await showLayouts(id,result.file);}
+      report(provider+': zapisano '+result.width+' × '+result.height+' px. Oryginał zachowany.');
+    }catch(error){report('Test zewnętrznego API — błąd: '+(error.message||String(error)))}
+    finally{
+      runningLayouts.delete(id);queueStages.delete(id);external4k.textContent='Test zewnętrzne API';
+      if(visible()){layoutProgress.hidden=true;layoutProgress.value=0;}
+      setLayoutButtons(mode.startsWith('graphics')&&!image.hidden&&image.complete&&!!image.naturalWidth);syncQueue();
+    }
   };
   retry4k.onclick = () => {if(versions4k.value){const kind=kindOfVersion(versions4k.value)==='element'?'element':wideKind(wideMethod.value);if(mode==='graphics_queue'&&queueRunning)enqueue(current(selected),kind);else createLayout(kind);}};
   graphicUpload.onchange = async () => {
@@ -647,7 +680,7 @@
     layoutPreview.hidden = true; layoutPreview.removeAttribute('src');
     resultZoom.disabled = true;
     layoutProgress.hidden = true; layoutProgress.value = 0;
-    layoutInfo.textContent = runningLayouts.has(value.id) ? (queueStages.get(value.id)||'Trwa generowanie AI…') : '16:9: Struktura przedłuża materiał bez ComfyUI. Opcjonalny prompt dotyczy metod AI.';
+    layoutInfo.textContent = runningLayouts.has(value.id) ? (queueStages.get(value.id)||'Trwa generowanie AI…') : (externalMessages.get(value.id)||'16:9: Struktura przedłuża materiał bez ComfyUI. Test zewnętrzny używa dostawcy z ustawień.');
     if (runningLayouts.has(value.id)) { layoutProgress.hidden=false; layoutProgress.removeAttribute('value'); }
     showLayouts(value.id,mode==='graphics_queue'?value.hd_queue_last_file||'':'');
     const image = $('graphicImage');

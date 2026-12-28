@@ -1,3 +1,8 @@
+## 0.3.39
+- Fixed external image test crashing on undefined token; show provider-specific progress and errors.
+- Connection checks now use the server's POST endpoints; ADC needs no service account JSON.
+- External results are upscaled to 3840 × 2160 and labeled by provider.
+
 ## 0.3.31
 - Unified approval for text, audio, graphics and full video versions; green completed rows.
 - Per-category percentage and proportional tab fill, red queue launch button and queue count.

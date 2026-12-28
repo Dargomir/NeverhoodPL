@@ -21,11 +21,11 @@ const g={id:'graphic',status:'do_przegladu',width:'640',height:'480'};
 const otherGraphic={id:'other',status:'do_przegladu',width:96,height:224};
 let fail=false, healthy=true;
 const body=new Element(), files=['graphics_4k/graphic_wide_ai_detail_aaaaaaaaaaaa.png','graphics_4k/graphic_element_ai_bbbbbbbbbbbb.png'];
-const generationCalls=[];
+const generationCalls=[], externalCalls=[];
 const context={window:{NEVERHOOD_DATA:{texts,audio:[],graphics_known:[g],graphics_all:[g,otherGraphic]}},
   document:{getElementById:id=>{if(!els.has(id))els.set(id,new Element());return els.get(id)},createElement:tag=>{const el=new Element();if(tag==='canvas'){el.getContext=()=>({drawImage(){}});el.toBlob=fn=>fn(new Blob(['test'],{type:'image/png'}))}if(tag==='img'){el.naturalWidth=640;el.naturalHeight=480;el.complete=true;Object.defineProperty(el,'src',{get(){return el._src},set(v){el._src=v;Promise.resolve().then(()=>el.onload?.());}})}return el},querySelector:()=>null,body,addEventListener(){},removeEventListener(){}},
   localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},location:{protocol:'http:',hostname:'127.0.0.1'},URL,Blob,TypeError,setInterval,clearInterval,
-  fetch:async(url,settings)=>{if(url==='/api/health') {if(!healthy)throw TypeError('Failed to fetch');return {ok:true,json:async()=>({ok:true})}}if(fail)throw TypeError('Failed to fetch');if(url.startsWith('/api/graphic-layout?'))return{ok:true,json:async()=>({files:[...files]})};if(url.startsWith('/api/graphic-ai?')){generationCalls.push(url);const file='graphics_4k/graphic_element_ai_cccccccccccc.png';files.unshift(file);return{ok:true,json:async()=>({file,width:1440,height:1224})};}if(url==='/api/graphic-discard'){const {id,file}=JSON.parse(settings.body);assert.equal(id,'graphic');files.splice(files.indexOf(file),1);return{ok:true,json:async()=>({ok:true})};}return{ok:true,json:async()=>({translation:'Tłumaczenie',model:'test'})}}};
+  fetch:async(url,settings)=>{if(url==='/api/health') {if(!healthy)throw TypeError('Failed to fetch');return {ok:true,json:async()=>({ok:true})}}if(fail)throw TypeError('Failed to fetch');if(url.startsWith('/api/graphic-vertex?')||url.startsWith('/api/graphic-external?')){externalCalls.push({url,settings});return{ok:false,json:async()=>({error:'Testowy błąd dostawcy'})}}if(url.startsWith('/api/graphic-layout?'))return{ok:true,json:async()=>({files:[...files]})};if(url.startsWith('/api/graphic-ai?')){generationCalls.push(url);const file='graphics_4k/graphic_element_ai_cccccccccccc.png';files.unshift(file);return{ok:true,json:async()=>({file,width:1440,height:1224})};}if(url==='/api/graphic-discard'){const {id,file}=JSON.parse(settings.body);assert.equal(id,'graphic');files.splice(files.indexOf(file),1);return{ok:true,json:async()=>({ok:true})};}return{ok:true,json:async()=>({translation:'Tłumaczenie',model:'test'})}}};
 vm.createContext(context);
 const run=s=>vm.runInContext(s,context);
 run([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1]);
@@ -74,6 +74,21 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   approve.onclick();assert.equal(run('edit.graphic.hd_graphic'),files[0]);assert.equal(run('edit.graphic.status'),'gotowe');assert.equal(els.get('tabGraphicsPercent').textContent,'50%');assert(els.get('list').children[0].children[1].children[0].className.includes('row-done'));
   const image=els.get('graphicImage');
   image.complete=true;image.naturalWidth=320;image.naturalHeight=272;image.src='graphics_preview/graphic.png';image.onload();
+  const external=els.get('graphicToolbar').children.find(e=>e.textContent==='Test zewnętrzne API');
+  storage['neverhoodpl-graphic-ai-v1']=JSON.stringify({provider:'vertex',projectId:'test-project',location:'europe-west4',apiKey:''});
+  const pendingExternal=external.onclick();
+  assert.equal(external.disabled,true);
+  assert.equal(external.textContent,'Trwa test API…');
+  await pendingExternal;
+  assert.equal(externalCalls.length,1);
+  assert(externalCalls[0].url.startsWith('/api/graphic-vertex?id=graphic'));
+  assert.equal(externalCalls[0].settings.headers['X-Vertex-Project'],'test-project');
+  assert.equal(external.disabled,false);
+  assert.equal(external.textContent,'Test zewnętrzne API');
+  storage['neverhoodpl-graphic-ai-v1']=JSON.stringify({provider:'replicate',apiKey:'test-token'});
+  await external.onclick();
+  assert(externalCalls[1].url.startsWith('/api/graphic-external?id=graphic'));
+  assert.equal(externalCalls[1].settings.headers['X-Replicate-Token'],'test-token');
   assert.equal(retry.disabled,false);
   els.get('zoomGraphic').onclick({preventDefault(){},stopPropagation(){}});
   assert.equal(body.children.length,1);

@@ -17,6 +17,30 @@ class Response(io.BytesIO):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_external_panorama_is_scaled_and_listed(self):
+        from PIL import Image
+        raw=io.BytesIO()
+        Image.new("RGB",(1024,576),(123,45,67)).save(raw,"PNG")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(s,"upscale_esrgan") as upscale:
+            root=Path(tmp)
+            upscale.return_value=Image.new("RGB",(3840,2160),(123,45,67))
+            result=s.save_external_panorama(root,"sample",raw.getvalue(),Path("fake.exe"),"vertex")
+            self.assertEqual((result["width"],result["height"]),(3840,2160))
+            self.assertIn("_vertex_",result["file"])
+            self.assertEqual(s.list_graphic_layouts(root,"sample"),[result["file"]])
+            upscale.assert_called_once()
+
+    def test_vertex_check_post_without_service_account_json(self):
+        from unittest.mock import Mock
+        handler=object.__new__(s.ReviewHandler)
+        handler.path="/api/vertex-check"
+        handler._local_origin=Mock(return_value=True)
+        handler._json=Mock()
+        with patch.object(s,"vertex_access_token",return_value="fake-token"):
+            handler.do_POST()
+        self.assertEqual(handler._json.call_args.args[0],200)
+        self.assertTrue(handler._json.call_args.args[1]["ok"])
+
     def test_exclusive_socket(self):
         from unittest.mock import Mock
         server=object.__new__(s.ExclusiveReviewServer)

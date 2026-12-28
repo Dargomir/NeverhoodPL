@@ -51,7 +51,7 @@ def graphic_layout_id(value):
     return value
 
 
-def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False, texture=False):
+def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False, texture=False, provider=""):
     ident = graphic_layout_id(ident)
     if mode not in ("element", "wide"):
         raise ApiError("Niepoprawny tryb grafiki.")
@@ -64,14 +64,17 @@ def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False, textu
         raise ApiError("Tryb panoramiczny wymaga 3840 × 2160.")
     target = root / "graphics_4k"
     target.mkdir(exist_ok=True)
-    name = f"{ident}_{mode}_{'ai_' if ai else ''}{'texture_' if texture else 'detail_' if detail else ''}{uuid.uuid4().hex[:12]}.png"
+    if provider not in ("", "vertex", "replicate"):
+        raise ApiError("Niepoprawny dostawca grafiki.")
+    variant = provider + "_" if provider else "texture_" if texture else "detail_" if detail else ""
+    name = f"{ident}_{mode}_{'ai_' if ai else ''}{variant}{uuid.uuid4().hex[:12]}.png"
     with (target / name).open("xb") as output:
         output.write(raw)
     return {"file": f"graphics_4k/{name}", "width": width, "height": height}
 
 
 def graphic_version_pattern(ident):
-    return re.compile(rf"{re.escape(ident)}_(?:element|wide)_(?:ai_)?(?:(?:detail|texture)_)?[0-9a-f]{{12}}\.png")
+    return re.compile(rf"{re.escape(ident)}_(?:element|wide)_(?:ai_)?(?:(?:detail|texture|vertex|replicate)_)?[0-9a-f]{{12}}\.png")
 
 
 def discard_marker(root, filename):
@@ -554,6 +557,24 @@ def generate_graphic(root, ident, mode, raw, prompt):
         GRAPHIC_LOCK.release()
 
 
+def external_upscaler(root):
+    exe = root.parent / "tools" / "Real-ESRGAN" / "realesrgan-ncnn-vulkan.exe"
+    if not exe.is_file():
+        raise ApiError("Brak Real-ESRGAN w tools/Real-ESRGAN. Nie wysłano płatnego zadania.")
+    return exe
+
+
+def save_external_panorama(root, ident, raw, exe, provider):
+    from PIL import Image
+    with Image.open(io.BytesIO(raw)) as opened:
+        image = opened.convert("RGB")
+    if image.size != (3840, 2160):
+        image = upscale_esrgan(exe, image, (3840, 2160))
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    return save_graphic_layout(root, ident, "wide", buf.getvalue(), ai=True, provider=provider)
+
+
 def generate_replicate_outpaint(root, ident, raw, prompt, token):
     """One explicit, opt-in FLUX Fill test through Replicate.
 
@@ -566,6 +587,7 @@ def generate_replicate_outpaint(root, ident, raw, prompt, token):
     if len(raw) > MAX_GRAPHIC_BODY:
         raise ApiError("Obraz jest za duży.")
     ident = graphic_layout_id(ident)
+    exe = external_upscaler(root)
     with Image.open(io.BytesIO(raw)) as opened:
         if opened.format != "PNG" or opened.width * opened.height > 8_000_000:
             raise ApiError("Wymagany PNG do 8 megapikseli.")
@@ -606,7 +628,7 @@ def generate_replicate_outpaint(root, ident, raw, prompt, token):
             if not isinstance(url,str): raise ApiError("Replicate nie zwróciło obrazu.")
             with urllib.request.urlopen(url,timeout=120) as response: result=response.read(MAX_GRAPHIC_BODY+1)
             if len(result)>MAX_GRAPHIC_BODY: raise ApiError("Wynik Replicate jest za duży.")
-            return save_graphic_layout(root,ident,"wide",result,ai=True,detail=True)
+            return save_external_panorama(root,ident,result,exe,"replicate")
         if state.get("status") in ("failed","canceled"): raise ApiError("Replicate: "+str(state.get("error") or state.get("status")))
     raise ApiError("Replicate nie zakończyło zadania w wyznaczonym czasie.")
 
@@ -624,6 +646,17 @@ def check_replicate_token(token):
         raise ApiError("Replicate: token jest nieprawidłowy albo konto nie ma dostępu. "+detail) from exc
 
 
+def vertex_access_token():
+    gcloud = shutil.which("gcloud") or shutil.which("gcloud.cmd") or "gcloud"
+    try:
+        token = subprocess.run([gcloud,"auth","application-default","print-access-token"],capture_output=True,text=True,timeout=30,check=True).stdout.strip()
+    except (FileNotFoundError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+        raise ApiError("Nie udało się pobrać tokenu ADC. Uruchom gcloud auth application-default login.") from exc
+    if not token:
+        raise ApiError("gcloud nie zwróciło tokenu ADC.")
+    return token
+
+
 def generate_vertex_outpaint(root, ident, raw, prompt, project, location):
     from PIL import Image, ImageDraw
     ident=graphic_layout_id(ident)
@@ -631,11 +664,8 @@ def generate_vertex_outpaint(root, ident, raw, prompt, project, location):
         raise ApiError("Niepoprawny Google Cloud Project ID.")
     location=(location or "europe-west4").strip()
     if not re.fullmatch(r"[a-z0-9-]+",location): raise ApiError("Niepoprawny region Vertex AI.")
-    try:
-        token=subprocess.run(["gcloud","auth","application-default","print-access-token"],capture_output=True,text=True,timeout=30,check=True).stdout.strip()
-    except (FileNotFoundError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
-        raise ApiError("Nie udało się pobrać tokenu ADC. Uruchom gcloud auth application-default login.") from exc
-    if not token: raise ApiError("gcloud nie zwróciło tokenu ADC.")
+    exe = external_upscaler(root)
+    token = vertex_access_token()
     with Image.open(io.BytesIO(raw)) as opened:
         if opened.format!="PNG" or opened.width*opened.height>8_000_000: raise ApiError("Wymagany PNG do 8 megapikseli.")
         source=opened.convert("RGB")
@@ -654,15 +684,11 @@ def generate_vertex_outpaint(root, ident, raw, prompt, project, location):
     predictions=data.get("predictions") or []
     if not predictions or not predictions[0].get("bytesBase64Encoded"):raise ApiError("Vertex AI nie zwróciło obrazu.")
     result=__import__("base64").b64decode(predictions[0]["bytesBase64Encoded"])
-    return save_graphic_layout(root,ident,"wide",result,ai=True,detail=True)
+    return save_external_panorama(root,ident,result,exe,"vertex")
 
 
 def check_vertex_adc():
-    try:
-        token=subprocess.run(["gcloud","auth","application-default","print-access-token"],capture_output=True,text=True,timeout=30,check=True).stdout.strip()
-    except (FileNotFoundError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
-        raise ApiError("Nie udało się pobrać tokenu ADC. Uruchom gcloud auth application-default login.") from exc
-    if not token: raise ApiError("gcloud nie zwróciło tokenu ADC.")
+    vertex_access_token()
     return {"ok":True,"message":"Lokalne poświadczenia ADC działają. Dostęp do modelu zostanie sprawdzony przy pierwszym renderze."}
 
 
@@ -1032,7 +1058,8 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 return self._json(500,{"error":"Nie można przenieść wersji do kosza."})
         if parts.path == "/api/replicate-check":
             if not self._local_origin(): return self._json(403,{"error":"Wymagany jest lokalny panel."})
-            return self._json(200,check_replicate_token(self.headers.get("X-Replicate-Token","")))
+            try:return self._json(200,check_replicate_token(self.headers.get("X-Replicate-Token","")))
+            except (ApiError,urllib.error.URLError,TimeoutError) as exc:return self._json(400,{"error":str(exc)})
         if parts.path == "/api/vertex-check":
             if not self._local_origin(): return self._json(403,{"error":"Wymagany jest lokalny panel."})
             try:return self._json(200,check_vertex_adc())
@@ -1061,6 +1088,8 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 return self._json(200, save_graphic_layout(ROOT, params.get("id", [""])[0], params.get("mode", [""])[0], raw))
             except (ApiError, ValueError) as exc:
                 return self._json(400, {"error": str(exc)})
+            except (urllib.error.URLError, TimeoutError) as exc:
+                return self._json(502, {"error": "Błąd połączenia z zewnętrznym API: " + str(exc)})
             except OSError:
                 return self._json(500, {"error": "Nie można zapisać grafiki na dysku."})
             except (subprocess.TimeoutExpired, KeyError, TypeError):
