@@ -23,7 +23,7 @@ let fail=false, healthy=true;
 const body=new Element(), files=['graphics_4k/graphic_wide_ai_detail_aaaaaaaaaaaa.png','graphics_4k/graphic_element_ai_bbbbbbbbbbbb.png'];
 const generationCalls=[];
 const context={window:{NEVERHOOD_DATA:{texts,audio:[],graphics_known:[g],graphics_all:[g,otherGraphic]}},
-  document:{getElementById:id=>{if(!els.has(id))els.set(id,new Element());return els.get(id)},createElement:tag=>{const el=new Element();if(tag==='canvas'){el.getContext=()=>({drawImage(){}});el.toBlob=fn=>fn(new Blob(['test'],{type:'image/png'}))}return el},querySelector:()=>null,body,addEventListener(){},removeEventListener(){}},
+  document:{getElementById:id=>{if(!els.has(id))els.set(id,new Element());return els.get(id)},createElement:tag=>{const el=new Element();if(tag==='canvas'){el.getContext=()=>({drawImage(){}});el.toBlob=fn=>fn(new Blob(['test'],{type:'image/png'}))}if(tag==='img'){el.naturalWidth=640;el.naturalHeight=480;el.complete=true;Object.defineProperty(el,'src',{get(){return el._src},set(v){el._src=v;Promise.resolve().then(()=>el.onload?.());}})}return el},querySelector:()=>null,body,addEventListener(){},removeEventListener(){}},
   localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},location:{protocol:'http:',hostname:'127.0.0.1'},URL,Blob,TypeError,setInterval,clearInterval,
   fetch:async(url,settings)=>{if(url==='/api/health') {if(!healthy)throw TypeError('Failed to fetch');return {ok:true,json:async()=>({ok:true})}}if(fail)throw TypeError('Failed to fetch');if(url.startsWith('/api/graphic-layout?'))return{ok:true,json:async()=>({files:[...files]})};if(url.startsWith('/api/graphic-ai?')){generationCalls.push(url);const file='graphics_4k/graphic_element_ai_cccccccccccc.png';files.unshift(file);return{ok:true,json:async()=>({file,width:1440,height:1224})};}if(url==='/api/graphic-discard'){const {id,file}=JSON.parse(settings.body);assert.equal(id,'graphic');files.splice(files.indexOf(file),1);return{ok:true,json:async()=>({ok:true})};}return{ok:true,json:async()=>({translation:'Tłumaczenie',model:'test'})}}};
 vm.createContext(context);
@@ -89,7 +89,28 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   assert(generationCalls[0].includes('mode=element'));
   assert.equal(files.length,2);
   assert.equal(menu.children[1].children.length,2);
+  run("updateEdit('graphic',{hd_queue:true,hd_queue_state:'queued',hd_queue_method:'wide_texture'});updateEdit('other',{hd_queue:false,hd_queue_state:'done',hd_queue_method:'wide_detail',hd_graphic:'graphics_4k/other_wide_ai_detail_aaaaaaaaaaaa.png'});changeMode('graphics_queue')");
+  assert.equal(els.get('queueOverview').hidden,false);
+  assert.equal(els.get('queueOverview').children[1].children[0].textContent,'1'); // queued
+  assert.equal(els.get('queueOverview').children[2].children[0].textContent,'1'); // generated
+  assert.equal(els.get('list').children.length,2);
+  assert.equal(els.get('list').children[0].children[1].textContent,'Oczekuje');
+  assert.equal(els.get('list').children[1].children[1].textContent,'Wygenerowano');
+  const processing=start.onclick();
+  assert.equal(els.get('list').children[0].children[1].textContent,'Generowanie');
+  await processing;
+  assert.equal(run('edit.graphic.hd_queue_state'),'done');
+  assert.equal(run('edit.graphic.hd_queue'),false);
+  assert(generationCalls[1].includes('mode=wide_texture'));
+  assert.equal(els.get('queueOverview').children[2].children[0].textContent,'2');
+  els.get('list').children.find(row=>row.children[0].textContent==='other').onclick();
+  assert.equal(run('selected.id'),'other');
+  await new Promise(r=>setImmediate(r));
+  assert(menu.children[1].children.length>=2);
+  els.get('filter').value='done';els.get('filter').onchange();
+  assert.equal(els.get('list').children.length,2);
   run("changeMode('texts');open(d.texts[1]);config.apiKey='TEST';storeConfig()");
+  assert.equal(els.get('queueOverview').hidden,true);
   assert.equal(els.get('translationFields').hidden,false);
   fail=true;healthy=false;
   await run('translate()');

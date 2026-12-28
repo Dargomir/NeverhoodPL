@@ -51,9 +51,10 @@
   const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki 16:9';
   queueLabel.append(queueCheck, queueText);
   const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.textContent = 'Uruchom kolejkę 16:9';
+  const queueStop = document.createElement('button');queueStop.type='button';queueStop.className='queue-stop';queueStop.textContent='Zatrzymaj po bieżącym';queueStop.hidden=true;
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
   graphicActions.insertBefore(queueLabel,widescreen4k);
-  $('queueHeader').append(queueStart,queueInfo);
+  $('queueHeader').append(queueStart,queueStop,queueInfo);
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
   versions4k.hidden=true;
@@ -71,12 +72,13 @@
     approve4k.textContent = '✓ Zatwierdzona wersja 4K';
     approve4k.disabled = true;
     updateVersionMenu();
+    rebuild();
   };
   const syncApproval = () => {
     const approved = selected && current(selected).hd_graphic === versions4k.value && versions4k.value;
     approve4k.textContent = approved ? '✓ Zatwierdzona wersja 4K' : 'Zatwierdź wersję 4K';
     approve4k.disabled = !!approved || !versions4k.value;
-    retry4k.disabled = !versions4k.value || !sourceUsable || queueRunning || runningLayouts.size>0;
+    syncRetry();
   };
   const compare = document.createElement('div');
   compare.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:12px;align-items:start';
@@ -134,10 +136,24 @@
   versions4k.onchange = () => { if (versions4k.value) {resultZoom.disabled=true;layoutPreview.src = versions4k.value;layoutPreview.hidden=false;} syncApproval(); updateVersionMenu(); };
   const runningLayouts = new Set();
   let sourceUsable=false;
-  let queueRunning = false, queueActive = null, queueMessage = '';
+  let queueRunning = false, queueActive = null, queueMessage = '', stopRequested=false;
+  const queueStages=new Map(),queueRows=new Map();
   const graphicsItems = () => d.graphics_all||[];
   const wideKind=value=>value==='wide'?'wide':value==='wide_detail'?'wide_detail':'wide_texture';
-  const pendingQueue = () => graphicsItems().filter(x => current(x).hd_queue === true);
+  const pendingQueue = () => graphicsItems().filter(x => current(x).hd_queue === true).sort((a,b)=>(current(a).hd_queue_order||0)-(current(b).hd_queue_order||0));
+  const queueJobs=()=>graphicsItems().filter(x=>{const v=current(x);return v.hd_queue||['running','done','error','queued'].includes(v.hd_queue_state)||runningLayouts.has(v.id)&&v.hd_queue_method;});
+  const jobState=item=>runningLayouts.has(item.id)?'running':item.hd_queue?(item.hd_queue_state==='error'?'error':'queued'):item.hd_queue_state==='done'?'done':['error','running'].includes(item.hd_queue_state)?'error':'queued';
+  const methodLabel=value=>({wide_texture:'Struktura',wide_detail:'AI dwuetapowy',wide:'AI szybki',element:'4K element'})[value]||'Struktura';
+  function syncRetry(){
+    const queuedRetry=mode==='graphics_queue'&&queueRunning&&selected&&selected.id!==queueActive&&!runningLayouts.has(selected.id);
+    retry4k.disabled=!versions4k.value||(!queuedRetry&&(!sourceUsable||queueRunning||runningLayouts.size>0));
+    retry4k.textContent=queuedRetry?'↻ Dodaj ponownie do kolejki':'↻ Generuj ponownie';
+  }
+  function enqueue(item,kind){
+    if(!item||runningLayouts.has(item.id))return;
+    updateEdit(item.id,{hd_queue:true,hd_queue_state:'queued',hd_queue_method:kind,hd_queue_order:Date.now(),hd_queue_error:'',hd_queue_prompt:prompt.value});
+    rebuild();
+  }
   function syncQueue() {
     const item = selected && mode.startsWith('graphics') ? current(selected) : null;
     queueCheck.checked = !!item?.hd_queue;
@@ -146,11 +162,15 @@
     queueStart.disabled = queueRunning || runningLayouts.size > 0 || !pendingQueue().length;
     const waiting=pendingQueue().filter(x=>x.id!==queueActive).length;
     queueStart.textContent = queueRunning ? `Kolejka pracuje (${waiting})` : `Uruchom kolejkę 16:9 (${waiting})`;
+    queueStop.hidden=!queueRunning;queueStop.disabled=stopRequested;
     queueInfo.textContent = queueMessage;
+    syncRetry();
   }
+  queueStop.onclick=()=>{stopRequested=true;queueMessage='Kolejka zatrzyma się po bieżącym zadaniu.';syncQueue();};
   queueCheck.onchange = () => {
     if (!selected || !mode.startsWith('graphics') || queueActive === selected.id) return;
-    updateEdit(selected.id, {hd_queue:queueCheck.checked, hd_queue_state:queueCheck.checked?'queued':'', hd_queue_prompt:queueCheck.checked?prompt.value:'', hd_queue_method:wideMethod.value});
+    if(queueCheck.checked){enqueue(current(selected),wideKind(wideMethod.value));return;}
+    updateEdit(selected.id, {hd_queue:false, hd_queue_state:current(selected).hd_queue_last_file?'done':'', hd_queue_error:''});
     rebuild(); syncQueue();
   };
   wideMethod.onchange = () => {
@@ -181,8 +201,11 @@
       try {
         const response=await fetch('/api/graphic-progress?id='+encodeURIComponent(id),{cache:'no-store'});
         const data=await response.json();
-        if(active && response.ok && data.stage && selected?.id===id && mode.startsWith('graphics')) {
-          layoutInfo.textContent=data.stage; layoutProgress.hidden=false; layoutProgress.removeAttribute('value');
+        if(active && response.ok && data.stage) {
+          queueStages.set(id,data.stage);refreshQueueRow(id);
+          if(selected?.id===id && mode.startsWith('graphics')) {
+            layoutInfo.textContent=data.stage; layoutProgress.hidden=false; layoutProgress.removeAttribute('value');
+          }
         }
       } catch {}
     };
@@ -195,28 +218,30 @@
   }
   queueStart.onclick = async () => {
     if (queueRunning || runningLayouts.size) return;
-    queueRunning=true; setLayoutButtons(false); const batch=pendingQueue(); let finished=0;
+    if(!pendingQueue().length)return;
+    if(mode!=='graphics_queue')changeMode('graphics_queue');
+    queueRunning=true;stopRequested=false;setLayoutButtons(false);let finished=0;
     try {
-      for (const raw of batch) {
-        const item=current(raw); if (!item.hd_queue) continue;
-        queueActive=item.id; runningLayouts.add(item.id); queueMessage=`${finished+1}/${batch.length} — ${item.id}`;
-        updateEdit(item.id,{hd_queue_state:'running'}); rebuild(); syncQueue();
+      while(!stopRequested&&pendingQueue().length) {
+        const item=current(pendingQueue()[0]);
+        queueActive=item.id; runningLayouts.add(item.id);queueStages.set(item.id,'Wczytywanie oryginału');queueMessage=`Przetwarzanie: ${item.id}`;
+        updateEdit(item.id,{hd_queue_state:'running',hd_queue_error:''}); rebuild(); syncQueue();
         try {
           const image=await loadQueueImage(item);
-          const result=await submitGraphic(wideKind(item.hd_queue_method),item.id,image,item.hd_queue_prompt);
-          updateEdit(item.id,{hd_queue:false,hd_queue_state:'done'}); finished++;
-          if (selected?.id===item.id && mode.startsWith('graphics')) {layoutInfo.textContent=`Kolejka: zapisano ${result.width} × ${result.height} px.`; await showLayouts(item.id);}
+          const result=await submitGraphic(item.hd_queue_method==='element'?'element':wideKind(item.hd_queue_method),item.id,image,item.hd_queue_prompt);
+          updateEdit(item.id,{hd_queue:false,hd_queue_state:'done',hd_queue_last_file:result.file,hd_queue_error:''}); finished++;
+          if (selected?.id===item.id && mode.startsWith('graphics')) {layoutInfo.textContent=`Kolejka: zapisano ${result.width} × ${result.height} px.`; await showLayouts(item.id,result.file);}
         } catch(error) {
-          updateEdit(item.id,{hd_queue:true,hd_queue_state:'error'}); queueMessage=`Zatrzymano na ${item.id}: ${error.message}`; break;
-        } finally { runningLayouts.delete(item.id); queueActive=null; if(selected?.id===item.id){layoutProgress.hidden=true;layoutProgress.value=0;} rebuild(); syncQueue(); }
+          updateEdit(item.id,{hd_queue:true,hd_queue_state:'error',hd_queue_error:error.message}); queueMessage=`Zatrzymano na ${item.id}: ${error.message}`; break;
+        } finally { runningLayouts.delete(item.id);queueStages.delete(item.id); queueActive=null; if(selected?.id===item.id){layoutProgress.hidden=true;layoutProgress.value=0;} rebuild(); syncQueue(); }
       }
-      if (!queueMessage.startsWith('Zatrzymano')) queueMessage=`Kolejka zakończona: ${finished}/${batch.length}.`;
-    } finally { queueRunning=false; queueActive=null; syncQueue(); if(mode.startsWith('graphics')) setLayoutButtons(!originalImage.hidden && originalImage.complete); }
+      if (!queueMessage.startsWith('Zatrzymano')) queueMessage=stopRequested?`Zatrzymano. Zakończono: ${finished}; oczekuje: ${pendingQueue().length}.`:`Kolejka zakończona: ${finished}.`;
+    } finally { queueRunning=false; queueActive=null;stopRequested=false;syncQueue(); if(mode.startsWith('graphics')) setLayoutButtons(!originalImage.hidden && originalImage.complete); }
   };
   const setLayoutButtons = enabled => {
     sourceUsable=!!enabled;
     element4k.disabled = widescreen4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
-    retry4k.disabled = element4k.disabled || !versions4k.value;
+    syncRetry();
   };
   const kindOfVersion = file => file.includes('_wide_ai_texture_')?'wide_texture':file.includes('_wide_ai_detail_')?'wide_detail':file.includes('_wide_')?'wide':'element';
   const labelOfVersion = (file,index,total) => `Wersja ${total-index} · ${file.includes('_ai_')?'AI':'własna / ręczna'} · ${kindOfVersion(file)==='wide_texture'?'16:9 struktura':kindOfVersion(file)==='wide_detail'?'16:9 dwuetapowy':kindOfVersion(file)==='wide'?'16:9 szybki':'element'}`;
@@ -239,12 +264,14 @@
         versionFeedback('Usuwanie wersji…');
         try {
           const response=await fetch('/api/graphic-discard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,file})});
-          let data;try{data=await response.json();}catch{throw Error('Serwer nie obsługuje usuwania wersji. Uruchom ponownie start_review.bat.');}if(!response.ok||data.ok!==true)throw Error(data.error||'Nie udało się usunąć wersji.');
+          let data;try{data=await response.json();}catch{throw Error('Serwer nie obsługuje usuwania wersji. Zamknij wszystkie poprzednie instancje i uruchom start_review.bat.');}if(response.status===404)throw Error('Nieznany endpoint: prawdopodobnie działa starsza instancja. Zamknij wszystkie okna serwera Neverhood PL i uruchom start_review.bat.');if(!response.ok||data.ok!==true)throw Error(data.error||'Nie udało się usunąć wersji.');
           if(current({id}).hd_graphic===file)updateEdit(id,{hd_graphic:''});
           if(selected?.id===id && mode.startsWith('graphics')){
             const remaining=Array.isArray(data.files)?data.files:Array.from(versions4k.options).map(o=>o.value).filter(f=>f!==file);
             renderLayouts(id,remaining,versions4k.value===file?'':versions4k.value);
-            if(remaining && !remaining.some(f=>f.includes('_wide_')) && current(selected).hd_queue_state==='done') {updateEdit(id,{hd_queue_state:''});rebuild();}
+            if(current(selected).hd_queue_last_file===file)updateEdit(id,{hd_queue_last_file:remaining.find(f=>f.includes('_wide_'))||''});
+            if(remaining && !remaining.some(f=>f.includes('_wide_')) && current(selected).hd_queue_state==='done') {updateEdit(id,{hd_queue_state:''});}
+            rebuild();
             versionFeedback(data.moved===false?'Wersja ukryta (plik był używany).':'Wersja usunięta z listy.');
           }
         } catch(error) {if(selected?.id===id){versionMenu.open=false;versionFeedback(error.message,true);}discard.disabled=false;}
@@ -298,13 +325,13 @@
     if (width > 8192 || height > 8192 || width * height > 40000000) {
       layoutInfo.textContent = 'Za duży wynik PNG. Wybierz mniejszy obraz.'; return;
     }
-    runningLayouts.add(id); setLayoutButtons(false);
+    runningLayouts.add(id);if(kind!=='element'){updateEdit(id,{hd_queue_method:kind,hd_queue_state:'running',hd_queue_error:''});queueStages.set(id,'Przygotowanie');rebuild();}setLayoutButtons(false);
     syncQueue();
     layoutProgress.hidden = false; layoutProgress.removeAttribute('value');
     layoutInfo.textContent = kind==='wide_texture'?'Struktura: przygotowanie tekstury bez ComfyUI…':kind === 'wide_detail' ? 'Dwuetapowy: przygotowanie kompozycji panoramicznej...' : kind === 'wide' ? 'ComfyUI: generowanie krawędzi, następnie Real-ESRGAN…' : 'Real-ESRGAN: skalowanie AI…';
     try {
       const result = await submitGraphic(kind,id,image,kind!=='element'?prompt.value:'');
-      if (kind!=='element') {updateEdit(id,{hd_queue:false,hd_queue_state:'done',hd_queue_method:kind}); rebuild();}
+      if (kind!=='element'||mode==='graphics_queue') {updateEdit(id,{hd_queue:false,hd_queue_state:'done',hd_queue_method:kind,hd_queue_last_file:result.file}); rebuild();}
       if (selected?.id === id && mode.startsWith('graphics')) {
         layoutPreview.src = result.file + '?preview=' + Date.now();
         layoutPreview.hidden = false;
@@ -312,16 +339,17 @@
         await showLayouts(id,result.file);
       }
     } catch (error) {
+      if(kind!=='element'){updateEdit(id,{hd_queue_state:'error',hd_queue_error:error.message});rebuild();}
       if (selected?.id === id) layoutInfo.textContent = error.message || 'Uruchom lokalny serwer.';
     } finally {
-      runningLayouts.delete(id);
+      runningLayouts.delete(id);queueStages.delete(id);rebuild();
       syncQueue();
       if (mode.startsWith('graphics')) {if(selected?.id===id){layoutProgress.hidden = true; layoutProgress.value = 0;} setLayoutButtons(!image.hidden && image.complete);}
     }
   }
   element4k.onclick = () => createLayout('element');
   widescreen4k.onclick = () => createLayout(wideKind(wideMethod.value));
-  retry4k.onclick = () => {if(versions4k.value)createLayout(kindOfVersion(versions4k.value)==='element'?'element':wideKind(wideMethod.value));};
+  retry4k.onclick = () => {if(versions4k.value){const kind=kindOfVersion(versions4k.value)==='element'?'element':wideKind(wideMethod.value);if(mode==='graphics_queue'&&queueRunning)enqueue(current(selected),kind);else createLayout(kind);}};
   graphicUpload.onchange = async () => {
     const file=graphicUpload.files?.[0],item=selected;
     graphicUpload.value='';
@@ -348,8 +376,61 @@
     const unchanged = items.filter(item => item.status === 'gotowe_bez_zmian').length;
     const allItems = [...new Map([...d.texts, ...d.audio, ...(d.graphics_all || d.graphics_known)].map(x => [x.id, current(x)])).values()];
     const allDone = allItems.filter(item => isDone(item.status)).length;
-    $('progress').textContent = `${done} / ${items.length} gotowe · bez zmian ${unchanged} · cały projekt ${allDone} / ${allItems.length}`;
+    $('progress').textContent = mode==='graphics_queue'?`Kolejka: ${items.filter(x=>jobState(x)==='done').length} / ${items.length} wygenerowane · cały projekt ${allDone} / ${allItems.length}`:`${done} / ${items.length} gotowe · bez zmian ${unchanged} · cały projekt ${allDone} / ${allItems.length}`;
   };
+  const jobLabels={queued:'Oczekuje',running:'Generowanie',done:'Wygenerowano',error:'Błąd'};
+  function refreshQueueRow(id){
+    const parts=queueRows.get(id);if(!parts)return;
+    const item=current(parts.item),state=jobState(item);
+    parts.row.className='queue-job '+state+(selected?.id===id?' active':'');
+    parts.state.textContent=jobLabels[state];
+    parts.method.textContent=methodLabel(item.hd_queue_method)+(item.width&&item.height?` · ${item.width} × ${item.height}`:'');
+    parts.approval.textContent=item.hd_graphic?(item.hd_queue_last_file&&item.hd_queue_last_file!==item.hd_graphic?'✓ Zatwierdzono wcześniejszą wersję':'✓ Wersja zatwierdzona'):'';
+    parts.approval.hidden=!item.hd_graphic;
+    const stage=state==='running'?(queueStages.get(id)||'Przygotowanie…'):state==='error'?(item.hd_queue_error||'Poprzednie generowanie przerwane; można ponowić.'):state==='done'?'Gotowy do obejrzenia i zatwierdzenia':'Oczekuje na uruchomienie';
+    parts.phase.textContent=stage;
+    parts.progress.hidden=state!=='running';
+    const match=stage.match(/^(\d+)\/(\d+)/);
+    if(match){parts.progress.max=Number(match[2]);parts.progress.value=Math.max(0,Number(match[1])-1);}
+    else parts.progress.removeAttribute('value');
+  }
+  let queueFilterReady=false;
+  function renderQueue(){
+    const jobs=queueJobs();d.graphics_queue=jobs;
+    const states=['running','queued','done','error'];
+    const overview=$('queueOverview');overview.hidden=false;overview.replaceChildren();
+    for(const state of states){
+      const card=document.createElement('div');card.className='queue-stat';
+      const count=document.createElement('strong');count.textContent=String(jobs.filter(x=>jobState(current(x))===state).length);
+      const label=document.createElement('span');label.textContent=jobLabels[state];card.append(count,label);overview.append(card);
+    }
+    if(!queueFilterReady){
+      const filter=$('filter');filter.replaceChildren();
+      for(const [value,label] of [['','Wszystkie zadania'],...states.map(s=>[s,jobLabels[s]]),['approved','Zatwierdzone']]){
+        const o=document.createElement('option');o.value=value;o.textContent=label;filter.append(o);
+      }
+      filter.value='';queueFilterReady=true;
+    }
+    const q=$('search').value.toLowerCase(),f=$('filter').value;
+    filtered=jobs.filter(item=>{const v=current(item);return(!f||(f==='approved'?!!v.hd_graphic:jobState(v)===f))&&[v.id,v.known_context,v.notes].some(x=>val(x).toLowerCase().includes(q));});
+    const ranks={running:0,queued:1,error:2,done:3};
+    filtered.sort((a,b)=>ranks[jobState(current(a))]-ranks[jobState(current(b))]||(current(a).hd_queue_order||0)-(current(b).hd_queue_order||0));
+    $('list').replaceChildren();queueRows.clear();
+    for(const item of filtered){
+      const row=document.createElement('button');row.type='button';
+      const name=document.createElement('span');name.className='job-name';name.textContent=item.id;
+      const state=document.createElement('span');state.className='job-status';
+      const method=document.createElement('span');method.className='job-method';
+      const phase=document.createElement('span');phase.className='job-phase';
+      const progress=document.createElement('progress');progress.className='job-progress';
+      const approval=document.createElement('span');approval.className='job-approval';
+      row.append(name,state,method,phase,progress,approval);row.onclick=()=>open(item);
+      queueRows.set(item.id,{item,row,state,method,phase,progress,approval});
+      refreshQueueRow(item.id);$('list').append(row);
+    }
+    if(!filtered.length){const empty=document.createElement('div');empty.className='queue-empty';empty.textContent=jobs.length?'Brak zadań w tym filtrze.':'Kolejka jest pusta. Zaznacz grafiki w zakładce Grafiki.';$('list').append(empty);}
+    if(!selected){$('graphicPanel').hidden=true;$('title').textContent='Kolejka 16:9';$('meta').textContent='Wybierz zadanie z listy, aby porównać wersje.';}
+  }
   const originalRebuild = rebuild;
   const expandedGroups=new Set(['640x480']);
   function resolutionKey(item){
@@ -363,6 +444,8 @@
     return bw*bh-aw*ah||bw-aw||bh-ah;
   }
   rebuild = function fixedRebuild() {
+    if(mode==='graphics_queue'){renderQueue();updateProgress();syncQueue();return;}
+    $('queueOverview').hidden=true;queueRows.clear();queueFilterReady=false;
     originalRebuild();
     if (mode.startsWith('graphics')) {
       const rows = Array.from($('list').children),groups=new Map(),totals=new Map();
@@ -401,7 +484,7 @@
   const originalOpen = open;
   open = function fixedOpen(item) {
     if (dismissZoom) dismissZoom();
-    if(mode.startsWith('graphics'))expandedGroups.add(resolutionKey(item));
+    if(mode==='graphics_all')expandedGroups.add(resolutionKey(item));
     originalOpen(item);
     if (!mode.startsWith('graphics')) return;
     const value = current(item);
@@ -419,9 +502,9 @@
     layoutPreview.hidden = true; layoutPreview.removeAttribute('src');
     resultZoom.disabled = true;
     layoutProgress.hidden = true; layoutProgress.value = 0;
-    layoutInfo.textContent = runningLayouts.has(value.id) ? 'Trwa generowanie AI…' : '16:9: Struktura przedłuża materiał bez ComfyUI. Opcjonalny prompt dotyczy metod AI.';
+    layoutInfo.textContent = runningLayouts.has(value.id) ? (queueStages.get(value.id)||'Trwa generowanie AI…') : '16:9: Struktura przedłuża materiał bez ComfyUI. Opcjonalny prompt dotyczy metod AI.';
     if (runningLayouts.has(value.id)) { layoutProgress.hidden=false; layoutProgress.removeAttribute('value'); }
-    showLayouts(value.id);
+    showLayouts(value.id,mode==='graphics_queue'?value.hd_queue_last_file||'':'');
     const image = $('graphicImage');
     const zoomButton = $('zoomGraphic');
     const empty = $('graphicEmpty');

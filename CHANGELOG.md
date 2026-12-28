@@ -1,5 +1,10 @@
 # Changelog Neverhood PL
 
+## 0.3.29
+- Zakładka Kolejka 16:9: lista zadań, liczniki, filtry, etap przetwarzania, błędy, porównanie grafik i zarządzanie wersjami.
+- Ponowne generowanie podczas pracy kolejki dodaje zadanie na koniec; można zatrzymać kolejkę po bieżącej grafice.
+- Ochrona portu serwera przed równoczesnymi instancjami Windows, komunikat o zajętym porcie zamiast uruchamiania drugiej kopii i poprawiony start BAT.
+
 ## 0.3.28
 - Jedna zakładka Grafiki, rozwijane grupy według oryginalnej rozdzielczości z licznikami; 640 × 480 na początku.
 - Globalny przycisk kolejki 16:9 w górnym pasku.

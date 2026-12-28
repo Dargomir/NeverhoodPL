@@ -770,6 +770,18 @@ class ReviewHandler(SimpleHTTPRequestHandler):
             return self._json(500, {"error": "Wewnętrzny błąd lokalnego serwera."})
 
 
+class ExclusiveReviewServer(ThreadingHTTPServer):
+    # Windows permits multiple SO_REUSEADDR listeners on the same address.
+    # Never allow a stale process to share the local API port.
+    allow_reuse_address = False
+    allow_reuse_port = False
+
+    def server_bind(self):
+        if hasattr(socket,"SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Neverhood PL — lokalny edytor z AI")
     parser.add_argument("--port", type=int, default=8765)
@@ -782,7 +794,10 @@ def main():
         except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
             parser.exit(1, f"Instalator AI: {exc}\n")
         return
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), ReviewHandler)
+    try:
+        server = ExclusiveReviewServer(("127.0.0.1", args.port), ReviewHandler)
+    except OSError:
+        parser.exit(3, f"Port {args.port} jest już zajęty lub niedostępny. Zamknij poprzednie okna Neverhood PL (Ctrl+C), a następnie uruchom start_review.bat ponownie.\n")
     url = f"http://127.0.0.1:{server.server_port}/review.html"
     print(f"Neverhood PL {VERSION}: {url}\nZatrzymanie: Ctrl+C", flush=True)
     if not args.no_browser:

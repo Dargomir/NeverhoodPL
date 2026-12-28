@@ -17,6 +17,17 @@ class Response(io.BytesIO):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_exclusive_socket(self):
+        from unittest.mock import Mock
+        server=object.__new__(s.ExclusiveReviewServer)
+        server.socket=Mock()
+        self.assertFalse(server.allow_reuse_address)
+        self.assertFalse(server.allow_reuse_port)
+        with patch.object(s.ThreadingHTTPServer,'server_bind') as bind:
+            server.server_bind()
+            bind.assert_called_once()
+            if hasattr(s.socket,'SO_EXCLUSIVEADDRUSE'):
+                server.socket.setsockopt.assert_called_once_with(s.socket.SOL_SOCKET,s.socket.SO_EXCLUSIVEADDRUSE,1)
     def test_7z_listing(self):
         archive = Path(r"F:\tools\portable.7z")
         s.validate_7z_listing(f"Path = {archive}\nType = 7z\n----------\nPath = ComfyUI_windows_portable/python_embeded/python.exe\nModified = 2026-01-01 10:00:00\n", archive)
