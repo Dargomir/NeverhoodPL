@@ -56,7 +56,7 @@
     graphicDetails.style.whiteSpace='normal';graphicDetails.style.lineHeight='1.25';
     titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
   }
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.56';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.57';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -180,6 +180,7 @@
     layoutInfo.hidden=true;
     layoutProgress.hidden=true;
     categoryPreview.replaceChildren();categoryPreview.hidden=false;categorySelection.clear();
+    for(const entry of entries)if(queueSelected.has(entry.id))categorySelection.add(entry.id);
     const head=document.createElement('div');head.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px';
     const title=document.createElement('strong');title.textContent=`Grafiki ${key.replace('x',' × ')} px (${entries.length})`;
     const all=document.createElement('input');all.type='checkbox';all.setAttribute('aria-label','Zaznacz całą kategorię');
@@ -190,7 +191,7 @@
     const cards=[];
     for(const entry of entries){
       const item=current(entry),card=document.createElement('div');card.style.cssText='width:180px;padding:8px;border:1px solid var(--edge);border-radius:6px;background:#171b18';
-      const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Zaznacz '+item.id);
+      const check=document.createElement('input');check.type='checkbox';check.checked=categorySelection.has(item.id);check.setAttribute('aria-label','Zaznacz '+item.id);
       check.onchange=()=>{check.checked?categorySelection.add(item.id):categorySelection.delete(item.id);all.checked=categorySelection.size===entries.length;};
       const label=document.createElement('div');label.className='note';label.textContent=item.id;
       const img=document.createElement('img');img.alt=item.id;img.style.cssText='display:block;width:100%;height:130px;object-fit:contain;background:#050505;margin-top:6px;cursor:pointer';
@@ -806,18 +807,26 @@
         groups.get(key).push({item,row});
       });
       $('list').replaceChildren();
+      const categoryTop=document.createElement('label');categoryTop.className='category-select-all';categoryTop.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0 10px;color:#cbd0cc;font-weight:650';
+      const categoryAll=document.createElement('input');categoryAll.type='checkbox';categoryAll.setAttribute('aria-label','Zaznacz wszystkie kategorie');
+      categoryTop.append(categoryAll,document.createTextNode(' Zaznacz wszystkie kategorie'));$('list').before(categoryTop);
+      categoryAll.onchange=()=>{const checks=$('list').querySelectorAll('details.resolution-group summary input[type="checkbox"]');checks.forEach(check=>{check.checked=categoryAll.checked;check.dispatchEvent(new Event('change',{bubbles:false}));});};
       const ordered=[];
       const filtering=Boolean($('search').value||$('filter').value);
       for(const key of [...groups.keys()].sort(groupSort)){
         const entries=groups.get(key),group=document.createElement('details');
         group.className='resolution-group'+(key==='640x480'?' standard':'');
-        const summary=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
+         const summary=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
+         const categoryCheck=document.createElement('input');categoryCheck.type='checkbox';categoryCheck.setAttribute('aria-label','Zaznacz kategorię '+key);
+         categoryCheck.checked=entries.length>0&&entries.every(entry=>queueSelected.has(entry.item.id));
+         categoryCheck.onclick=event=>event.stopPropagation();
+         categoryCheck.onchange=event=>{event.stopPropagation();for(const entry of entries){categoryCheck.checked?queueSelected.add(entry.item.id):queueSelected.delete(entry.item.id);}categorySelection.clear();for(const entry of entries)if(categoryCheck.checked)categorySelection.add(entry.item.id);};
         label.textContent=key==='unknown'?'Nieznana rozdzielczość':key.replace('x',' × ')+' px';
         count.textContent=entries.length===totals.get(key)?String(entries.length):`${entries.length} / ${totals.get(key)}`;
          const categoryAccepted=entries.length>0&&entries.every(entry=>{const value=current(entry);return value.status==='gotowe_bez_zmian'||(value.status==='gotowe'&&!!(value.approval_state==='approved'||value.hd_graphic||value.approved_video));});
          const categoryQueued=entries.some(entry=>{const value=current(entry);return !!value.hd_queue||!!value.hd_queue_method||['queued','running','error'].includes(value.hd_queue_state)||jobState(value)==='queued';});
          const acceptedMark=document.createElement('span');acceptedMark.className='category-accepted';acceptedMark.textContent=categoryAccepted?'✓':'';acceptedMark.title=categoryAccepted?'Wszystkie elementy kategorii zaakceptowane':'';acceptedMark.style.cssText='margin-left:10px;color:#76be8f;font-weight:800';
-         summary.append(label,count,acceptedMark);
+         summary.append(categoryCheck,label,count,acceptedMark);
          if(categoryAccepted)summary.classList.add('category-complete');
          if(categoryAccepted){summary.style.color='#76be8f';summary.style.borderLeft='4px solid #76be8f';}
          else if(categoryQueued){summary.style.color='#c58ad9';summary.style.borderLeft='4px solid #c58ad9';}

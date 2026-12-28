@@ -267,3 +267,6 @@
 ## 0.3.56
 - Applied purple queued styling to category headers and queued item rows.
 
+## 0.3.57
+- Added checkboxes to graphics category headers and a global “Zaznacz wszystkie kategorie” control.
+
