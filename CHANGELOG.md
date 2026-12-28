@@ -1,5 +1,8 @@
 # Changelog Neverhood PL
 
+## 0.3.24
+- Aktualizator pobiera manifest także przez API GitHuba, wybiera najnowszy poprawny i nie ufa starej odpowiedzi CDN.
+
 ## 0.3.23
 - Instalator sprawdza dostępność 7-Zip przed pobieraniem oraz poprawnie rozpoznaje wpisy ścieżek w archiwum.
 
