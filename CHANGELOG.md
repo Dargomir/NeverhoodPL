@@ -1,5 +1,8 @@
 # Changelog Neverhood PL
 
+## 0.3.20
+- Skrypty BAT przechodzą automatycznie na `python`, gdy launcher `py -3` nie ma aktywnej instalacji Pythona.
+
 ## 0.3.19
 - Ujednolicono nazewnictwo: przycisk akceptacji nazywa się teraz „Zatwierdź wersję 4K”.
 
