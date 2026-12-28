@@ -1,7 +1,7 @@
 {
-  "version": "0.3.54",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/b16d9acd8537c35963b6ab472aea320fa8905158/releases/NeverhoodPL-0.3.54-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/96b5c0e6b04ee75fa96857e441e4467b8bc0ff26",
-  "sha256": "4eafa13f7ba653ab1169165980914e35b07b57fa5f3a8f7280a155ce17a1b848",
-  "notes": "Category colors: green accepted, purple queued, gray untouched."
+  "version": "0.3.55",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/0d69f4f35877a221399251cb0b8ff515b5bfd7d1/releases/NeverhoodPL-0.3.55-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/67da7045c42d1da3e9fcba1283c7540d5ed92115",
+  "sha256": "d75bab6fa92a72e54847babac092dc9e60974e129c7add3417e7248637090111",
+  "notes": "Robust category colors for queued and accepted graphics."
 }
