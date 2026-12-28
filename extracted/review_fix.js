@@ -33,7 +33,7 @@
   prompt.maxLength = 2000; prompt.style.width = '100%';
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
-  const approve4k = document.createElement('button'); approve4k.textContent = 'Zatwierdź wersję HD'; approve4k.disabled = true;
+  const approve4k = document.createElement('button'); approve4k.textContent = 'Zatwierdź wersję 4K'; approve4k.disabled = true;
   approve4k.onclick = () => {
     if (!selected || !versions4k.value || !versions4k.value.includes('_ai_')) return;
     updateEdit(selected.id, {hd_graphic: versions4k.value});
@@ -42,7 +42,7 @@
   };
   const syncApproval = () => {
     const approved = selected && current(selected).hd_graphic === versions4k.value && versions4k.value;
-    approve4k.textContent = approved ? '✓ Zatwierdzona wersja HD' : 'Zatwierdź wersję HD';
+    approve4k.textContent = approved ? '✓ Zatwierdzona wersja 4K' : 'Zatwierdź wersję 4K';
     approve4k.disabled = !!approved || !versions4k.value.includes('_ai_');
   };
   const compare = document.createElement('div');

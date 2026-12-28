@@ -1,5 +1,8 @@
 # Changelog Neverhood PL
 
+## 0.3.19
+- Ujednolicono nazewnictwo: przycisk akceptacji nazywa się teraz „Zatwierdź wersję 4K”.
+
 ## 0.3.18
 - Lokalna integracja Real-ESRGAN i ComfyUI dla obrazów, bez automatycznego zastępowania źródła.
 - Porównanie obok siebie, wybór wersji i osobna akceptacja wariantu HD.
