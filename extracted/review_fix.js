@@ -55,7 +55,7 @@
     titleGroup.style.cssText='display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0';
     titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
   }
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.48';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.49';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -605,6 +605,11 @@
     if(match){parts.progress.max=Number(match[2]);parts.progress.value=Math.max(0,Number(match[1])-1);}
     else parts.progress.removeAttribute('value');
   }
+  function removeQueueItem(id){
+    if(queueActive===id||runningLayouts.has(id))return false;
+    updateEdit(id,{hd_queue:false,hd_queue_state:'',hd_queue_method:'',hd_queue_order:null,hd_queue_error:''});
+    queueSelected.delete(id);rebuild();return true;
+  }
   let queueFilterReady=false;
   function renderQueue(){
     const jobs=queueJobs();d.graphics_queue=jobs;
@@ -624,10 +629,12 @@
     const bulkOutput=document.createElement('select');bulkOutput.setAttribute('aria-label','Format wyniku dla zaznaczonych pozycji');
     for(const [v,t] of [['wide','4K 16:9'],['element','zwykłe 4K']]){const o=document.createElement('option');o.value=v;o.textContent=t;bulkOutput.append(o)}
     const applyBulk=document.createElement('button');applyBulk.type='button';applyBulk.textContent='Zastosuj zaznaczonym';
+    const removeBulk=document.createElement('button');removeBulk.type='button';removeBulk.textContent='Usuń zaznaczone';removeBulk.className='queue-remove';
     const bulkStatus=document.createElement('span');bulkStatus.className='note';
     allCheck.onchange=()=>{for(const item of jobs)(allCheck.checked?queueSelected.add(item.id):queueSelected.delete(item.id));renderQueue();};
     applyBulk.onclick=()=>{let kind=bulkOutput.value==='element'?'element':(bulkMethod.value==='element'?'wide':bulkMethod.value);if(bulkOutput.value==='wide'&&kind==='external_detail')kind='external_detail';const ids=[...queueSelected];if(!ids.length){bulkStatus.textContent='Najpierw zaznacz pozycje.';return;}for(const id of ids){const item=jobs.find(x=>x.id===id);if(item&&!runningLayouts.has(id))updateEdit(id,{hd_queue:true,hd_queue_state:'queued',hd_queue_method:kind,hd_queue_error:''});}bulkStatus.textContent=`Ustawiono: ${ids.length}`;rebuild();};
-    bulk.append(bulkMethod,bulkOutput,applyBulk,bulkStatus);overview.append(bulk);
+    removeBulk.onclick=()=>{const ids=[...queueSelected].filter(id=>queueActive!==id&&!runningLayouts.has(id));if(!ids.length){bulkStatus.textContent='Nie zaznaczono usuwalnych pozycji.';return;}for(const id of ids)removeQueueItem(id);queueSelected.clear();bulkStatus.textContent=`Usunięto z kolejki: ${ids.length}`;};
+    bulk.append(bulkMethod,bulkOutput,applyBulk,removeBulk,bulkStatus);overview.append(bulk);
     if(!queueFilterReady){
       const filter=$('filter');filter.replaceChildren();
       for(const [value,label] of [['','Wszystkie zadania'],...states.map(s=>[s,jobLabels[s]]),['approved','Zatwierdzone']]){
@@ -643,6 +650,7 @@
     for(const item of filtered){
       const row=document.createElement('button');row.type='button';
       row.draggable=true;row.dataset.queueId=item.id;
+      row.style.position='relative';row.style.paddingBottom='28px';
       const check=document.createElement('input');check.type='checkbox';check.checked=queueSelected.has(item.id);check.setAttribute('aria-label','Zaznacz '+item.id);
       check.onclick=event=>{event.stopPropagation();check.checked?queueSelected.add(item.id):queueSelected.delete(item.id);};
       const name=document.createElement('span');name.className='job-name';name.textContent=item.id;
@@ -651,7 +659,10 @@
       const phase=document.createElement('span');phase.className='job-phase';
       const progress=document.createElement('progress');progress.className='job-progress';
       const approval=document.createElement('span');approval.className='job-approval';
-      row.append(check,name,state,method,phase,progress,approval);row.onclick=()=>open(item);
+      const remove=document.createElement('span');remove.className='queue-remove-x';remove.textContent='×';remove.title='Usuń z kolejki';remove.setAttribute('role','button');remove.tabIndex=0;remove.style.cssText='position:absolute;right:8px;bottom:5px;color:#edaaa0;font-size:18px;font-weight:700;line-height:18px;cursor:pointer;padding:0 5px';
+      remove.onclick=event=>{event.preventDefault();event.stopPropagation();removeQueueItem(item.id);};
+      remove.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();removeQueueItem(item.id);}};
+      row.append(check,name,state,method,phase,progress,approval,remove);row.onclick=()=>open(item);
       row.ondragstart=event=>{event.dataTransfer?.setData('text/plain',item.id);row.classList.add('dragging');};
       row.ondragend=()=>row.classList.remove('dragging');
       row.ondragover=event=>{event.preventDefault();row.classList.add('drag-over');};

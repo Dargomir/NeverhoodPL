@@ -242,3 +242,7 @@
 - Moved graphic metadata under the “Podgląd grafiki” title to keep controls on one aligned row.
 - Renamed the immediate-mode toggle to “Wykonuj od razu”.
 
+## 0.3.49
+- Added per-item X removal from the graphics queue.
+- Added bulk removal for selected queue items.
+
