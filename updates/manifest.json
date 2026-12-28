@@ -1,7 +1,7 @@
 {
-  "version": "0.3.27",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/c3e8a3fa50afee1adf53a1ea86f7273200d6c3b2/releases/NeverhoodPL-0.3.27-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/586b18497dc7dc5206d4a26e4925bd70caa8c205",
-  "sha256": "cf65c6dd391fecf4cfd48454680cf1037537f3a9d92bf38cadcb665b67ab8801",
-  "notes": "Graphics UI layout, regenerate, discard and reversible no-change status."
+  "version": "0.3.28",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/0b558e738d234cc6c8f5b3d29340964b32b22c51/releases/NeverhoodPL-0.3.28-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/baff3cf1b7809fdf03bf8c841e2e17fa22b9c207",
+  "sha256": "ee018c53c9c2169205bc288d9300d48139c54ec9abefc727877ed8aabc231942",
+  "notes": "Resolution groups, global queue, conservative texture expansion and robust version discard."
 }
