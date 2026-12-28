@@ -1,15 +1,22 @@
-"""Neverhood PL - local static web server and explicit, single-item AI translation.
+"""Neverhood PL — local static web server and explicit, single-item AI translation.
 No external dependencies. Keys are accepted from the browser in memory and never logged or saved.
 """
 from __future__ import annotations
 
 import argparse
+import io
+import hashlib
 import ipaddress
 import json
 import re
 import socket
+import shutil
 import struct
+import subprocess
+import tempfile
+import sys
 import threading
+import time
 import uuid
 import urllib.error
 import urllib.parse
@@ -44,7 +51,7 @@ def graphic_layout_id(value):
     return value
 
 
-def save_graphic_layout(root, ident, mode, raw):
+def save_graphic_layout(root, ident, mode, raw, *, ai=False):
     ident = graphic_layout_id(ident)
     if mode not in ("element", "wide"):
         raise ApiError("Niepoprawny tryb grafiki.")
@@ -54,13 +61,228 @@ def save_graphic_layout(root, ident, mode, raw):
     if not (1 <= width <= 8192 and 1 <= height <= 8192 and width * height <= 40_000_000):
         raise ApiError("Niepoprawny rozmiar PNG.")
     if mode == "wide" and (width, height) != (3840, 2160):
-        raise ApiError("Tryb panoramiczny wymaga 3840 � 2160.")
+        raise ApiError("Tryb panoramiczny wymaga 3840 × 2160.")
     target = root / "graphics_4k"
     target.mkdir(exist_ok=True)
-    name = f"{ident}_{mode}_{uuid.uuid4().hex[:12]}.png"
+    name = f"{ident}_{mode}_{'ai_' if ai else ''}{uuid.uuid4().hex[:12]}.png"
     with (target / name).open("xb") as output:
         output.write(raw)
     return {"file": f"graphics_4k/{name}", "width": width, "height": height}
+
+
+# Generic local image processing. No remote image service is used.
+GRAPHIC_LOCK = threading.Lock()
+COMFY_URL = "http://127.0.0.1:8188"
+OUTPAINT_MODEL = "512-inpainting-ema.safetensors"
+COMFY_PROCESS = None
+COMFY_PORTABLE = ROOT.parent / "tools" / "ComfyUI_windows_portable"
+
+
+def download_local_tool(url, path, expected_hash=None):
+    partial = path.with_suffix(path.suffix + ".partial")
+    digest = hashlib.sha256()
+    request = urllib.request.Request(url, headers={"User-Agent": "NeverhoodPL-local-tools"})
+    with urllib.request.urlopen(request, timeout=90) as response, partial.open("wb") as handle:
+        total = int(response.headers.get("Content-Length", 0)); done = 0; shown = -1
+        while chunk := response.read(1024 * 1024):
+            handle.write(chunk); digest.update(chunk); done += len(chunk)
+            percent = done * 100 // total if total else done // (100 * 1024 * 1024)
+            if percent != shown:
+                print(f"{path.name}: {done//(1024*1024)} MB" + (f" / {percent}%" if total else ""), flush=True)
+                shown = percent
+    if expected_hash and digest.hexdigest() != expected_hash:
+        raise RuntimeError("Niepoprawna suma SHA256 modelu. Plik nie zostal zainstalowany.")
+    partial.replace(path)
+
+
+def install_image_ai():
+    """Explicit Windows installer for the legacy NVIDIA portable build (GTX 10 series)."""
+    tools = COMFY_PORTABLE.parent; tools.mkdir(exist_ok=True)
+    if not (COMFY_PORTABLE / "python_embeded/python.exe").is_file():
+        if COMFY_PORTABLE.exists():
+            raise RuntimeError(f"Niekompletna instalacja: {COMFY_PORTABLE}. Nie nadpisuje istniejacego folderu.")
+        tar = shutil.which("tar.exe")
+        if not tar:
+            raise RuntimeError("Brak tar.exe. Rozpakuj oficjalne ComfyUI Portable cu126 w tools.")
+        with tempfile.TemporaryDirectory(prefix="comfy-install-", dir=tools) as temp:
+            stage = Path(temp); archive = stage / "portable.7z"
+            download_local_tool("https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia_cu126.7z", archive)
+            listing = subprocess.run([tar,"-tf",str(archive)], capture_output=True, text=True, check=True)
+            for entry in listing.stdout.splitlines():
+                normalized = entry.replace("\\", "/")
+                if normalized.startswith("/") or ":" in normalized or ".." in normalized.split("/"):
+                    raise RuntimeError("Niepoprawna sciezka w archiwum ComfyUI.")
+            subprocess.run([tar,"-xf",str(archive),"-C",str(stage)], check=True)
+            portable = stage / "ComfyUI_windows_portable"
+            if not (portable / "python_embeded/python.exe").is_file():
+                raise RuntimeError("Nieznana struktura archiwum ComfyUI.")
+            portable.rename(COMFY_PORTABLE)
+    model = COMFY_PORTABLE / "ComfyUI/models/checkpoints" / OUTPAINT_MODEL
+    model.parent.mkdir(parents=True, exist_ok=True)
+    if not model.is_file():
+        download_local_tool("https://huggingface.co/Comfy-Org/stable-diffusion-2.1/resolve/main/512-inpainting-ema.safetensors", model,
+                            "b29e2ed9a8fe58e76f7e801bda091d23738bd74c1da3f339bcbe2d40922fcb60")
+    try:
+        import PIL
+    except ImportError:
+        subprocess.run([sys.executable,"-m","pip","install","Pillow"], check=True)
+    print("ComfyUI i model gotowe. Uruchom ponownie panel.", flush=True)
+
+
+def ensure_comfy():
+    global COMFY_PROCESS
+    try:
+        comfy_request("/system_stats", timeout=2, limit=MAX_RESPONSE)
+        return
+    except ApiError:
+        pass
+    python = COMFY_PORTABLE / "python_embeded/python.exe"
+    if not python.is_file():
+        raise ApiError("Zainstaluj lokalne ComfyUI: py -3 review_server.py --install-image-ai")
+    if COMFY_PROCESS is None or COMFY_PROCESS.poll() is not None:
+        with (COMFY_PORTABLE / "local-server.log").open("ab") as log:
+            COMFY_PROCESS = subprocess.Popen([str(python), "-s", "ComfyUI/main.py", "--windows-standalone-build",
+                "--listen", "127.0.0.1", "--port", "8188", "--lowvram"], cwd=COMFY_PORTABLE,
+                stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        if COMFY_PROCESS.poll() is not None:
+            break
+        try:
+            comfy_request("/system_stats", timeout=2, limit=MAX_RESPONSE)
+            return
+        except ApiError:
+            time.sleep(2)
+    raise ApiError("ComfyUI nie wystartowalo. Sprawdz tools/ComfyUI_windows_portable/local-server.log.")
+
+
+def comfy_request(path, data=None, content_type="application/json", timeout=30, limit=MAX_GRAPHIC_BODY):
+    request = urllib.request.Request(COMFY_URL + path, data=data, headers={"Content-Type": content_type})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(request, timeout=timeout) as response:
+            raw = response.read(limit + 1)
+    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+        raise ApiError("ComfyUI niedostepne lub zwrocilo blad. Uruchom lokalny serwer na porcie 8188.") from exc
+    if len(raw) > limit:
+        raise ApiError("Odpowiedz ComfyUI jest za duza.")
+    return raw
+
+
+def outpaint_workflow(filename, width, height, prompt, seed):
+    left = (1024 - width) // 2
+    top = (576 - height) // 2
+    def node(kind, **inputs):
+        return {"class_type": kind, "inputs": inputs}
+    return {
+        "1": node("CheckpointLoaderSimple", ckpt_name=OUTPAINT_MODEL),
+        "2": node("LoadImage", image=filename),
+        "3": node("ImagePadForOutpaint", image=["2", 0], left=left, top=top,
+                  right=1024-width-left, bottom=576-height-top, feathering=24),
+        "4": node("CLIPTextEncode", clip=["1", 1], text=prompt),
+        "5": node("CLIPTextEncode", clip=["1", 1], text="visible seams, unrelated objects, text, logos, distortion"),
+        "6": node("VAEEncodeForInpaint", pixels=["3", 0], mask=["3", 1], vae=["1", 2], grow_mask_by=8),
+        "7": node("KSampler", model=["1", 0], positive=["4", 0], negative=["5", 0], latent_image=["6", 0],
+                  seed=seed, steps=28, cfg=6.0, sampler_name="euler", scheduler="normal", denoise=1.0),
+        "8": node("VAEDecode", samples=["7", 0], vae=["1", 2]),
+        "9": node("SaveImage", images=["8", 0], filename_prefix="local_outpaint"),
+    }
+
+
+def outpaint_image(image, prompt):
+    from PIL import Image
+    ensure_comfy()
+    models = json.loads(comfy_request("/object_info/CheckpointLoaderSimple", limit=MAX_RESPONSE))
+    choices = models["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0]
+    if OUTPAINT_MODEL not in choices:
+        raise ApiError("Brak 512-inpainting-ema.safetensors w ComfyUI/models/checkpoints.")
+    fit = min(1024 / image.width, 576 / image.height)
+    w = max(1, min(1024, round(image.width * fit)))
+    h = max(1, min(576, round(image.height * fit)))
+    source = image.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
+    if (w, h) == (1024, 576):
+        return source
+    buf = io.BytesIO(); source.save(buf, "PNG")
+    name = f"outpaint_{uuid.uuid4().hex}.png"
+    boundary = uuid.uuid4().hex
+    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\n'
+            'Content-Type: image/png\r\n\r\n').encode() + buf.getvalue() + f"\r\n--{boundary}--\r\n".encode()
+    upload = json.loads(comfy_request("/upload/image", body, f"multipart/form-data; boundary={boundary}"))
+    workflow = outpaint_workflow(upload["name"], w, h, prompt, uuid.uuid4().int % (2**53))
+    queued = json.loads(comfy_request("/prompt", json.dumps({"prompt": workflow}).encode()))
+    job = queued.get("prompt_id")
+    if not job:
+        raise ApiError("ComfyUI odrzucilo workflow.")
+    deadline = time.monotonic() + 1800
+    while time.monotonic() < deadline:
+        result = json.loads(comfy_request("/history/" + urllib.parse.quote(job, safe=""), limit=MAX_RESPONSE)).get(job)
+        if result:
+            if result.get("status", {}).get("status_str") == "error":
+                raise ApiError("ComfyUI nie ukonczylo generowania. Sprawdz jego konsole.")
+            files = result.get("outputs", {}).get("9", {}).get("images", [])
+            if files:
+                data = comfy_request("/view?" + urllib.parse.urlencode({k: files[0][k] for k in ("filename", "subfolder", "type") if k in files[0]}))
+                with Image.open(io.BytesIO(data)) as decoded:
+                    result_image = decoded.convert("RGB")
+                if result_image.size != (1024, 576):
+                    raise ApiError("ComfyUI zwrocilo nieoczekiwany rozmiar.")
+                # Restore the original central area; allow blending only at its edges.
+                mask = Image.new("L", (w, h), 255)
+                feather = min(12, w//4, h//4)
+                if feather:
+                    for i in range(feather):
+                        alpha = round(255 * i / feather)
+                        if w < 1024:
+                            mask.paste(alpha, (i, 0, i+1, h)); mask.paste(alpha, (w-i-1, 0, w-i, h))
+                        if h < 576:
+                            mask.paste(alpha, (0, i, w, i+1)); mask.paste(alpha, (0, h-i-1, w, h-i))
+                result_image.paste(source, ((1024-w)//2, (576-h)//2), mask)
+                if COMFY_PROCESS is not None and COMFY_PROCESS.poll() is None:
+                    try:
+                        comfy_request("/free", b'{"unload_models":true,"free_memory":true}')
+                    except ApiError:
+                        pass
+                return result_image
+        time.sleep(2)
+    raise ApiError("Przekroczono czas generowania ComfyUI.")
+
+
+def generate_graphic(root, ident, mode, raw, prompt):
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ApiError("Brak Pillow. Uruchom: py -3 -m pip install Pillow") from exc
+    ident = graphic_layout_id(ident)
+    if mode not in ("element", "wide") or len(prompt) > 2000:
+        raise ApiError("Niepoprawny tryb lub prompt.")
+    exe = root.parent / "tools" / "Real-ESRGAN" / "realesrgan-ncnn-vulkan.exe"
+    if not exe.is_file():
+        raise ApiError("Brak Real-ESRGAN w tools/Real-ESRGAN.")
+    with Image.open(io.BytesIO(raw)) as opened:
+        if opened.format != "PNG" or opened.width * opened.height > 8_000_000:
+            raise ApiError("Wymagany PNG do 8 megapikseli.")
+        source = opened.convert("RGBA")
+    size = (3840, 2160) if mode == "wide" else tuple(max(1, round(x*4.5)) for x in source.size)
+    if max(size) > 8192 or size[0] * size[1] > 40_000_000:
+        raise ApiError("Wynik jest za duzy.")
+    if not GRAPHIC_LOCK.acquire(blocking=False):
+        raise ApiError("Trwa inne generowanie. Sprobuj po jego zakonczeniu.")
+    try:
+        prepared = outpaint_image(source, prompt or "Extend the scene naturally, matching its lighting, materials and perspective.") if mode == "wide" else source
+        with tempfile.TemporaryDirectory(prefix="local-upscale-") as temp:
+            src, dst = Path(temp)/"input.png", Path(temp)/"output.png"
+            prepared.save(src)
+            proc = subprocess.run([str(exe), "-i", str(src), "-o", str(dst), "-n", "realesrgan-x4plus", "-s", "4"],
+                                  cwd=exe.parent, capture_output=True, timeout=900)
+            if proc.returncode or not dst.is_file():
+                raise ApiError("Real-ESRGAN nie ukonczyl pracy. Sprawdz sterowniki GPU i modele.")
+            with Image.open(dst) as output:
+                final = output.convert("RGBA" if mode == "element" else "RGB").resize(size, Image.Resampling.LANCZOS)
+            if mode == "element":
+                final.putalpha(source.getchannel("A").resize(size, Image.Resampling.LANCZOS))
+            buf = io.BytesIO(); final.save(buf, "PNG")
+        return save_graphic_layout(root, ident, mode, buf.getvalue(), ai=True)
+    finally:
+        GRAPHIC_LOCK.release()
 
 
 def clean_base_url(value: str) -> str:
@@ -69,13 +291,13 @@ def clean_base_url(value: str) -> str:
         raise ApiError("Podaj adres API.")
     parts = urllib.parse.urlsplit(value.strip())
     if parts.username or parts.password or parts.query or parts.fragment or not parts.hostname:
-        raise ApiError("Adres API nie mo�e zawiera� danych logowania, parametr�w ani fragmentu.")
+        raise ApiError("Adres API nie może zawierać danych logowania, parametrów ani fragmentu.")
     try:
         is_loopback = parts.hostname.lower() == "localhost" or ipaddress.ip_address(parts.hostname).is_loopback
     except ValueError:
         is_loopback = False
     if parts.scheme != "https" and not (parts.scheme == "http" and is_loopback):
-        raise ApiError("U�yj HTTPS lub HTTP dla dostawcy dzia�aj�cego na komputerze lokalnym.")
+        raise ApiError("Użyj HTTPS lub HTTP dla dostawcy działającego na komputerze lokalnym.")
     # Accept both the base URL and a pasted complete chat endpoint.
     return value.strip().rstrip("/")
 
@@ -87,20 +309,20 @@ def endpoint(base: str, suffix: str) -> str:
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         # Never forward API secrets to another host by following a redirect.
-        raise ApiError("API zwr�ci�o przekierowanie. Wpisz bezpo�redni adres API.")
+        raise ApiError("API zwróciło przekierowanie. Wpisz bezpośredni adres API.")
 
 
 def call_provider(config: dict, source: str) -> dict:
     if not isinstance(config, dict):
         raise ApiError("Brak konfiguracji AI.")
     if not isinstance(source, str) or not source.strip():
-        raise ApiError("Brak angielskiego tekstu do t�umaczenia.")
+        raise ApiError("Brak angielskiego tekstu do tłumaczenia.")
     prompt = config.get("prompt", TRANSLATION_PROMPT)
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 12000:
-        raise ApiError("Prompt musi mie� od 1 do 12 000 znak�w.")
+        raise ApiError("Prompt musi mieć od 1 do 12 000 znaków.")
     prompt = prompt.strip()
     if len(source) > 16000:
-        raise ApiError("Tekst jest za d�ugi (maksymalnie 16 000 znak�w w jednym zapytaniu).")
+        raise ApiError("Tekst jest za długi (maksymalnie 16 000 znaków w jednym zapytaniu).")
     base = clean_base_url(config.get("baseUrl", ""))
     model = config.get("model", "")
     key = config.get("apiKey", "")
@@ -113,7 +335,7 @@ def call_provider(config: dict, source: str) -> dict:
         raise ApiError("Niepoprawny format klucza API.")
     key = key.strip()
     if style not in ("openai", "anthropic", "gemini"):
-        raise ApiError("Nieobs�ugiwany protok�� API.")
+        raise ApiError("Nieobsługiwany protokół API.")
     if not key and style != "openai":
         raise ApiError("Podaj klucz API.")
     if not key and provider in {"fabryka", "fabryka_router", "openai", "openrouter"}:
@@ -145,43 +367,43 @@ def call_provider(config: dict, source: str) -> dict:
             raw = response.read(MAX_RESPONSE + 1)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
-            detail = "Sprawd� klucz API i jego uprawnienia."
+            detail = "Sprawdź klucz API i jego uprawnienia."
         elif e.code == 429:
-            detail = "Osi�gni�to limit zapyta� lub kredyt�w. Spr�buj p��niej."
+            detail = "Osiągnięto limit zapytań lub kredytów. Spróbuj później."
         elif e.code == 404:
-            detail = "Sprawd� adres API i identyfikator modelu."
+            detail = "Sprawdź adres API i identyfikator modelu."
         else:
-            detail = "Sprawd� model, konfiguracj� i stan dostawcy."
+            detail = "Sprawdź model, konfigurację i stan dostawcy."
         # Do not log or return raw error bodies, which may contain a supplied key.
-        raise ApiError(f"Dostawca zwr�ci� HTTP {e.code}. {detail}") from None
+        raise ApiError(f"Dostawca zwrócił HTTP {e.code}. {detail}") from None
     except (urllib.error.URLError, TimeoutError, socket.timeout, OSError):
-        raise ApiError("Nie uda�o si� po��czy� z dostawc� AI. Sprawd� adres, internet i dost�pno�� modelu.") from None
+        raise ApiError("Nie udało się połączyć z dostawcą AI. Sprawdź adres, internet i dostępność modelu.") from None
     if len(raw) > MAX_RESPONSE:
-        raise ApiError("Odpowied� dostawcy jest zbyt du�a.")
+        raise ApiError("Odpowiedź dostawcy jest zbyt duża.")
     try:
         data = json.loads(raw)
         if style == "openai":
             choice = data["choices"][0]
             if choice.get("finish_reason") == "length":
-                raise ApiError("Model nie uko�czy� t�umaczenia (limit d�ugo�ci odpowiedzi).")
+                raise ApiError("Model nie ukończył tłumaczenia (limit długości odpowiedzi).")
             translation = choice["message"]["content"]
             if isinstance(translation, list):
                 translation = "".join(x.get("text", "") for x in translation if isinstance(x, dict) and x.get("type") == "text")
         elif style == "anthropic":
             if data.get("stop_reason") == "max_tokens":
-                raise ApiError("Model nie uko�czy� t�umaczenia (limit d�ugo�ci odpowiedzi).")
+                raise ApiError("Model nie ukończył tłumaczenia (limit długości odpowiedzi).")
             translation = "".join(x.get("text", "") for x in data["content"] if x.get("type") == "text")
         else:
             candidate = data["candidates"][0]
             if candidate.get("finishReason") == "MAX_TOKENS":
-                raise ApiError("Model nie uko�czy� t�umaczenia (limit d�ugo�ci odpowiedzi).")
+                raise ApiError("Model nie ukończył tłumaczenia (limit długości odpowiedzi).")
             translation = "".join(x.get("text", "") for x in candidate["content"]["parts"] if not x.get("thought"))
         if not isinstance(translation, str) or not translation.strip():
-            raise ApiError("Model zwr�ci� pust� odpowied�.")
+            raise ApiError("Model zwrócił pustą odpowiedź.")
         returned_model = data.get("model", data.get("modelVersion", model))
         return {"translation": translation.strip(), "model": str(returned_model), "provider": provider}
     except (KeyError, IndexError, TypeError, ValueError, AttributeError):
-        raise ApiError("Odpowied� dostawcy ma nieznany format. Sprawd� wybrany protok�� API.") from None
+        raise ApiError("Odpowiedź dostawcy ma nieznany format. Sprawdź wybrany protokół API.") from None
 
 
 class ReviewHandler(SimpleHTTPRequestHandler):
@@ -232,30 +454,35 @@ class ReviewHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parts = urllib.parse.urlsplit(self.path)
-        if parts.path == "/api/graphic-layout":
+        if parts.path in ("/api/graphic-layout", "/api/graphic-ai"):
             if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
                 return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 < length <= MAX_GRAPHIC_BODY:
-                    return self._json(413, {"error": "PNG jest za du�y."})
+                    return self._json(413, {"error": "PNG jest za duży."})
                 params = urllib.parse.parse_qs(parts.query)
                 raw = self.rfile.read(length)
                 if len(raw) != length:
                     raise ApiError("Niekompletny PNG.")
+                if parts.path == "/api/graphic-ai":
+                    result = generate_graphic(ROOT, params.get("id", [""])[0], params.get("mode", [""])[0], raw, params.get("prompt", [""])[0])
+                    return self._json(200, result)
                 return self._json(200, save_graphic_layout(ROOT, params.get("id", [""])[0], params.get("mode", [""])[0], raw))
             except (ApiError, ValueError) as exc:
                 return self._json(400, {"error": str(exc)})
             except OSError:
-                return self._json(500, {"error": "Nie mo�na zapisa� grafiki na dysku."})
+                return self._json(500, {"error": "Nie można zapisać grafiki na dysku."})
+            except (subprocess.TimeoutExpired, KeyError, TypeError):
+                return self._json(500, {"error": "Nie udalo sie zakonczyc przetwarzania AI. Sprawdz lokalne narzedzia."})
         if self.path != "/api/translate":
             return self._json(404, {"error": "Nieznany endpoint."})
         if not self._local_origin() or not self.headers.get("Content-Type", "").lower().startswith("application/json"):
-            return self._json(403, {"error": "Zapytanie musi pochodzi� z lokalnego panelu."})
+            return self._json(403, {"error": "Zapytanie musi pochodzić z lokalnego panelu."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= MAX_BODY:
-                return self._json(413, {"error": "Niepoprawna wielko�� zapytania."})
+                return self._json(413, {"error": "Niepoprawna wielkość zapytania."})
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ApiError("Niepoprawne zapytanie.")
@@ -265,14 +492,18 @@ class ReviewHandler(SimpleHTTPRequestHandler):
         except (ValueError, TypeError, UnicodeError):
             return self._json(400, {"error": "Niepoprawne zapytanie JSON."})
         except Exception:
-            return self._json(500, {"error": "Wewn�trzny b��d lokalnego serwera."})
+            return self._json(500, {"error": "Wewnętrzny błąd lokalnego serwera."})
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Neverhood PL - lokalny edytor z AI")
+    parser = argparse.ArgumentParser(description="Neverhood PL — lokalny edytor z AI")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--install-image-ai", action="store_true", help="Install portable local image tools for GTX 10 series")
     args = parser.parse_args()
+    if args.install_image_ai:
+        install_image_ai()
+        return
     server = ThreadingHTTPServer(("127.0.0.1", args.port), ReviewHandler)
     url = f"http://127.0.0.1:{server.server_port}/review.html"
     print(f"Neverhood PL {VERSION}: {url}\nZatrzymanie: Ctrl+C", flush=True)
@@ -288,4 +519,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

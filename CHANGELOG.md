@@ -1,33 +1,40 @@
 # Changelog Neverhood PL
 
+## 0.3.18
+- Lokalna integracja Real-ESRGAN i ComfyUI dla obrazów, bez automatycznego zastępowania źródła.
+- Porównanie obok siebie, wybór wersji i osobna akceptacja wariantu HD.
+- Tryb 16:9 wymaga uruchomionego ComfyUI z lokalnym modelem inpainting; brak czarnych pasów jako awaryjnego wyniku.
+- Konfiguracja: ComfyUI Portable (https://docs.comfy.org/installation/comfyui_portable_windows), port 8188, plik `512-inpainting-ema.safetensors` w `ComfyUI/models/checkpoints`; Python wymaga Pillow.
+- Jednorazowy instalator dla GTX 10: `py -3 review_server.py --install-image-ai`. Panel sam uruchamia lokalny backend po instalacji.
+
 ## 0.3.16
-- Wygenerowana wersja 4K pojawia si� od razu w panelu pod oryginalnym podgl�dem.
+- Wygenerowana wersja 4K pojawia się od razu w panelu pod oryginalnym podglądem.
 - Dodano widoczny stan zapisu podczas tworzenia PNG.
 
 ## 0.3.15
-- Dwa tryby geometrycznego podgl�du PNG: element �4,5 oraz 4K 16:9 3840�2160 bez rozci�gania.
-- Osobny zapis wersji w `extracted/graphics_4k`, bez zmiany orygina�u i statusu t�umaczenia.
+- Dwa tryby geometrycznego podglądu PNG: element ×4,5 oraz 4K 16:9 3840×2160 bez rozciągania.
+- Osobny zapis wersji w `extracted/graphics_4k`, bez zmiany oryginału i statusu tłumaczenia.
 
 ## 0.3.14
-- Przycisk Bez zmian w nag��wku pozycji, zielony po zatwierdzeniu.
-- Status Gotowe - bez zmian jest osobn� opcj� i liczy si� do uko�czenia projektu.
-- Licznik uko�czenia dla bie��cej zak�adki oraz ca�ego projektu.
-- Usuni�to podw�jny przycisk powi�kszenia, poprawiono skalowanie podgl�du i zamykanie klawiszem Esc.
-- Ponowna kontrola po��czenia po b��dzie sieciowym AI bez automatycznego ponawiania p�atnego t�umaczenia.
+- Przycisk Bez zmian w nagłówku pozycji, zielony po zatwierdzeniu.
+- Status Gotowe – bez zmian jest osobną opcją i liczy się do ukończenia projektu.
+- Licznik ukończenia dla bieżącej zakładki oraz całego projektu.
+- Usunięto podwójny przycisk powiększenia, poprawiono skalowanie podglądu i zamykanie klawiszem Esc.
+- Ponowna kontrola połączenia po błędzie sieciowym AI bez automatycznego ponawiania płatnego tłumaczenia.
 
 ## 0.3.13 - 2026-12-28
 - Aktualizator sprawdza SHA256 pobranego pliku i w razie problemu korzysta z zapasowego API GitHub.
 - Komunikat diagnostyczny pokazuje otrzymana sume i rozmiar pliku.
 
 ## 0.3.12 - 2026-12-28
-- Podgl�d grafiki pokazuje rozdzielczo�� w pikselach i wymagany format podmiany PNG.
-- Dodano przycisk "Powi�ksz" oraz powi�kszanie grafiki po klikni�ciu podgl�du.
+- Podgląd grafiki pokazuje rozdzielczość w pikselach i wymagany format podmiany PNG.
+- Dodano przycisk „Powiększ” oraz powiększanie grafiki po kliknięciu podglądu.
 
 ## 0.3.11 - 2026-12-28
-- Dodano przycisk "Bez zmian".
-- Dla tekstu kopiuje tre�� �r�d�ow� do t�umaczenia i ustawia status "gotowe".
-- Dla grafiki oznacza pozycj� jako gotow� z kategori� `bez_zmian`, bez potrzeby wgrywania nowej grafiki.
-- Oznaczenie jest zapisywane w post�pach JSON i pozostaje rozr��nialne od zwyk�ego zatwierdzenia.
+- Dodano przycisk „Bez zmian”.
+- Dla tekstu kopiuje treść źródłową do tłumaczenia i ustawia status „gotowe”.
+- Dla grafiki oznacza pozycję jako gotową z kategorią `bez_zmian`, bez potrzeby wgrywania nowej grafiki.
+- Oznaczenie jest zapisywane w postępach JSON i pozostaje rozróżnialne od zwykłego zatwierdzenia.
 
 ## 0.3.10 - 2026-12-28
 - Poprawiono dekodowanie bitmap NHI (RLE, wyrownanie wierszy i palety).
@@ -36,64 +43,66 @@
 - Obrazy bez wlasnej palety maja podglad w skali szarosci, z oznaczeniem w parametrach.
 
 ## 0.3.9 - 2026-12-28
-- Aktualizator omija cache manifestu i pobiera jego �wie�� wersj� przy ka�dym uruchomieniu.
+- Aktualizator omija cache manifestu i pobiera jego świeżą wersję przy każdym uruchomieniu.
 
 ## 0.3.8 - 2026-12-28
-- `extract_graphics.bat` automatycznie u�ywa obrazu `F:\NeverhoodPL\org\Neverhood.nrg`.
-- Pytanie o �cie�k� pojawia si� tylko wtedy, gdy domy�lny plik nie istnieje.
+- `extract_graphics.bat` automatycznie używa obrazu `F:\NeverhoodPL\org\Neverhood.nrg`.
+- Pytanie o ścieżkę pojawia się tylko wtedy, gdy domyślny plik nie istnieje.
 
 ## 0.3.7 - 2026-12-28
-- Poprawiono dekoder grafik NHI: formaty 18, 22 i 26 s� rozpoznawane zgodnie ze struktur� Neverhood.
-- Ekstraktor zapisuje tak�e �r�d�owy plik `.nhi`, aby ka�d� grafik� mo�na by�o otworzy� zewn�trznym narz�dziem.
-- Panel pokazuje konkretny pow�d braku podgl�du zamiast og�lnego komunikatu.
+- Poprawiono dekoder grafik NHI: formaty 18, 22 i 26 są rozpoznawane zgodnie ze strukturą Neverhood.
+- Ekstraktor zapisuje także źródłowy plik `.nhi`, aby każdą grafikę można było otworzyć zewnętrznym narzędziem.
+- Panel pokazuje konkretny powód braku podglądu zamiast ogólnego komunikatu.
 
 ## 0.3.3 - 2026-12-27
 - Dodano aktualizator uruchamiany przed startem panelu.
-- Aktualizator por�wnuje wersje, sprawdza SHA256 paczki i podmienia wy��cznie pliki aplikacji.
-- Zasoby gry, audio, modele i post�py u�ytkownika pozostaj� nietkni�te.
+- Aktualizator porównuje wersje, sprawdza SHA256 paczki i podmienia wyłącznie pliki aplikacji.
+- Zasoby gry, audio, modele i postępy użytkownika pozostają nietknięte.
 
 ## 0.3.2 - 2026-12-27
-- Panel pokazuje wszystkie 1750 rekord�w grafik, a nie tylko osiem priorytetowych.
-- Dodano zak�adk� "Wszystkie grafiki", podgl�d PNG, wymiary, format i upload gotowej grafiki.
-- Dodano ekstraktor bitmap BLB oraz odbudow� danych panelu.
+- Panel pokazuje wszystkie 1750 rekordów grafik, a nie tylko osiem priorytetowych.
+- Dodano zakładkę „Wszystkie grafiki”, podgląd PNG, wymiary, format i upload gotowej grafiki.
+- Dodano ekstraktor bitmap BLB oraz odbudowę danych panelu.
 
 ## 0.3.1 - 2026-12-27
-- Dodano zatwierdzanie t�umaczenia oraz histori� kolejnych wersji dla ka�dej pozycji.
-- Kolejne t�umaczenie AI tworzy now� wersj� bez pytania o nadpisanie.
-- Dodano edytowalny prompt pocz�tkowy t�umaczenia.
-- Klucz API i post�py/statusy s� zapisywane lokalnie w pami�ci przegl�darki; klucz nie trafia do eksportu JSON.
+- Dodano zatwierdzanie tłumaczenia oraz historię kolejnych wersji dla każdej pozycji.
+- Kolejne tłumaczenie AI tworzy nową wersję bez pytania o nadpisanie.
+- Dodano edytowalny prompt początkowy tłumaczenia.
+- Klucz API i postępy/statusy są zapisywane lokalnie w pamięci przeglądarki; klucz nie trafia do eksportu JSON.
 
 ## 0.3.0 - 2026-12-27
-- Lokalny skaner Whisper: automatyczne propozycje angielskiej transkrypcji i klasyfikacja ca�ej listy audio, tak�e kr�tkich pr�bek.
-- Wznawianie skanu, zachowywanie �r�de� i automatyczne wczytywanie wynik�w w panelu.
-- Oznaczenia niepewnych wynik�w oraz braku rozpoznanego tekstu.
-- Pobranie modelu na ��danie z weryfikacj� SHA256.
+- Lokalny skaner Whisper: automatyczne propozycje angielskiej transkrypcji i klasyfikacja całej listy audio, także krótkich próbek.
+- Wznawianie skanu, zachowywanie źródeł i automatyczne wczytywanie wyników w panelu.
+- Oznaczenia niepewnych wyników oraz braku rozpoznanego tekstu.
+- Pobranie modelu na żądanie z weryfikacją SHA256.
 
-## 0.2.0 - 2026-12-27
-- T�umaczenie pojedynczych pozycji przez AI na wyra�ne ��danie u�ytkownika.
-- Panel ustawie� z domy�ln� Fabryka.ai oraz edytowalnym adresem i modelem.
+## 0.2.0 — 2026-12-27
+- Tłumaczenie pojedynczych pozycji przez AI na wyraźne żądanie użytkownika.
+- Panel ustawień z domyślną Fabryka.ai oraz edytowalnym adresem i modelem.
 - Adaptery OpenAI Chat Completions, Anthropic Messages i Gemini generateContent.
-- Wynik jako edytowalna propozycja AI; ochrona istniej�cego t�umaczenia przed przypadkowym nadpisaniem i zapis metadanych w JSON.
-- Lokalny serwer Python bez zale�no�ci oraz uruchamianie przez `start_review.bat`. Klucz w pami�ci strony, bez zapisu w post�pach.
-- Zachowano dotychczasowe zasoby, zak�adki, ods�uch audio i import JSON.
+- Wynik jako edytowalna propozycja AI; ochrona istniejącego tłumaczenia przed przypadkowym nadpisaniem i zapis metadanych w JSON.
+- Lokalny serwer Python bez zależności oraz uruchamianie przez `start_review.bat`. Klucz w pamięci strony, bez zapisu w postępach.
+- Zachowano dotychczasowe zasoby, zakładki, odsłuch audio i import JSON.
 
-## 0.1.0 - 2026-12-27
-- Ekstrakcja zasob�w BLB z obrazu p�yty, indeks tekst�w, audio i grafik.
-- Pierwszy lokalny panel przegl�du i edycji z zapisem i importem JSON.
+## 0.1.0 — 2026-12-27
+- Ekstrakcja zasobów BLB z obrazu płyty, indeks tekstów, audio i grafik.
+- Pierwszy lokalny panel przeglądu i edycji z zapisem i importem JSON.
 ## 0.3.4
 
-- poprawiony podgl�d grafik: panel pr�buje tak�e `graphics_preview/<ID>.png`, gdy dane nie maj� �cie�ki podgl�du;
-- licznik post�pu pokazuje pozycje rozpocz�te oraz liczb� zako�czonych, a nie tylko rozmiar bie��cego filtra;
-- dodany osobny skrypt korekty panelu �adowany po g��wnym interfejsie.
+- poprawiony podgląd grafik: panel próbuje także `graphics_preview/<ID>.png`, gdy dane nie mają ścieżki podglądu;
+- licznik postępu pokazuje pozycje rozpoczęte oraz liczbę zakończonych, a nie tylko rozmiar bieżącego filtra;
+- dodany osobny skrypt korekty panelu ładowany po głównym interfejsie.
 
 ## 0.3.5
 
-- wersja serwera jest pobierana z pliku `VERSION`, zamiast pozostawa� na sta�e jako 0.3.0;
-- konsola, endpoint health i nag��wek panelu pokazuj� t� sam� wersj�.
+- wersja serwera jest pobierana z pliku `VERSION`, zamiast pozostawać na stałe jako 0.3.0;
+- konsola, endpoint health i nagłówek panelu pokazują tę samą wersję.
 
 ## 0.3.6
 
-- poprawka podgl�du i licznika jest wbudowana bezpo�rednio w `review.html`, wi�c aktualizuje si� tak�e ze starszego updatera;
-- nie jest ju� zale�na od osobnego pliku `review_fix.js`.
+- poprawka podglądu i licznika jest wbudowana bezpośrednio w `review.html`, więc aktualizuje się także ze starszego updatera;
+- nie jest już zależna od osobnego pliku `review_fix.js`.
 
+## 0.3.17
+- Uporządkowano porównanie grafiki: etykieta oryginału wskazuje podstawowy podgląd, a wynik 4K ma osobną etykietę bezpośrednio nad wygenerowanym obrazem.
 
