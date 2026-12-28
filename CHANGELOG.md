@@ -167,3 +167,13 @@
 - Added opt-in Replicate FLUX Fill external outpainting test.
 - Added external API provider selection and safe local result storage; originals remain unchanged.
 
+## 0.3.33
+- Split AI settings into Text, Audio, Graphics and Video tabs.
+- Kept translation API settings separate from Replicate FLUX Fill graphics settings.
+- Added a disabled Audio tab and a separate placeholder Video AI settings tab.
+
+## 0.3.34
+- Renamed media settings save action to "Zapisz ustawienia AI".
+- Added a no-charge Replicate token/account connectivity check.
+- Clarified that authentication success does not imply free credits for FLUX Fill Pro.
+

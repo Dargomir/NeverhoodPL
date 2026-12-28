@@ -1,11 +1,30 @@
 (() => {
   // Optional external test provider. It is intentionally opt-in and uses the
   // existing API-key field from Settings; no request is sent automatically.
-  const providerSelect=$('provider');
-  if(providerSelect && !Array.from(providerSelect.options||[]).some(o=>o.value==='replicate')){
-    const option=document.createElement('option');option.value='replicate';option.textContent='Replicate FLUX Fill (test)';providerSelect.append(option);
+  let graphicConfig={provider:'replicate',apiKey:'',model:'black-forest-labs/flux-fill-pro'};
+  try{graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')}}catch{}
+  function setupAiSettingsTabs(){
+    const form=$('settingsForm'),grid=document.querySelector?.('.settings-grid');
+    if(!form||!grid||$('aiSettingsTabs'))return;
+    const textSave=form.querySelector?.('button[type="submit"]');if(textSave)textSave.textContent='Zapisz ustawienia AI';
+    const style=document.createElement('style');style.textContent='.settings-tabs{display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid #3a423c;padding-bottom:8px}.settings-tabs .settings-tab.active{background:#4a3c2b;border-color:#c49c64;color:#f5dcba}.settings-tabs .settings-tab:disabled{opacity:.45;cursor:not-allowed}';document.head?.append(style);
+    const tabs=document.createElement('div');tabs.id='aiSettingsTabs';tabs.className='settings-tabs';
+    const make=(id,label,disabled=false)=>{const b=document.createElement('button');b.type='button';b.id=id;b.textContent=label;b.disabled=disabled;b.className='settings-tab';return b};
+    const textTab=make('settingsTextTab','Teksty'),audioTab=make('settingsAudioTab','Audio',true),graphicsTab=make('settingsGraphicsTab','Grafiki'),videoTab=make('settingsVideoTab','Wideo');
+    tabs.append(textTab,audioTab,graphicsTab,videoTab);form.insertBefore(tabs,grid);
+    const graphic=document.createElement('div');graphic.id='graphicAiSettings';graphic.className='settings-grid';graphic.hidden=true;
+    graphic.innerHTML='<div class="full"><label>Dostawca grafik</label><select id="graphicProvider"><option value="replicate">Replicate FLUX Fill (test)</option></select><small>To osobne API od tłumaczeń tekstu. Używane wyłącznie po kliknięciu „Test zewnętrzne API”.</small></div><div class="full"><label>Model</label><input id="graphicModel" value="black-forest-labs/flux-fill-pro" readonly></div><div class="full"><label>Token Replicate</label><input id="graphicApiKey" type="password" autocomplete="off" placeholder="Wklej token Replicate"><small>Token pozostaje lokalnie w przeglądarce. Oryginał grafiki nie jest automatycznie nadpisywany.</small></div><div class="full"><p id="graphicSettingsMessage" class="note"></p><div class="row"><button type="button" id="saveGraphicSettings" class="primary">Zapisz ustawienia AI</button><button type="button" id="checkGraphicSettings">Sprawdź połączenie</button></div></div>';
+    form.insertBefore(graphic,grid.nextSibling);
+    const video=document.createElement('div');video.id='videoAiSettings';video.className='settings-grid';video.hidden=true;
+    video.innerHTML='<div class="full"><p class="note">Ustawienia AI dla wideo zostaną dodane osobno. Na tym etapie nie są aktywne.</p></div>';
+    form.insertBefore(video,graphic.nextSibling);
+    const activate=(active)=>{for(const [b,on] of [[textTab,active==='text'],[audioTab,false],[graphicsTab,active==='graphics'],[videoTab,active==='video']])b.classList.toggle('active',on);grid.hidden=active!=='text';graphic.hidden=active!=='graphics';video.hidden=active!=='video'};
+    textTab.onclick=()=>activate('text');graphicsTab.onclick=()=>activate('graphics');videoTab.onclick=()=>activate('video');activate('text');
+    $('graphicApiKey').value=graphicConfig.apiKey||'';$('graphicModel').value=graphicConfig.model;
+    $('saveGraphicSettings').onclick=()=>{graphicConfig={provider:'replicate',apiKey:$('graphicApiKey').value.trim(),model:$('graphicModel').value};localStorage.setItem('neverhoodpl-graphic-ai-v1',JSON.stringify(graphicConfig));$('graphicSettingsMessage').textContent=graphicConfig.apiKey?'Zapisano ustawienia AI grafik.':'Wklej token przed zapisaniem.'};
+    $('checkGraphicSettings').onclick=async()=>{const token=$('graphicApiKey').value.trim();if(!token){$('graphicSettingsMessage').textContent='Wklej token przed sprawdzeniem.';return}const button=$('checkGraphicSettings');button.disabled=true;$('graphicSettingsMessage').textContent='Sprawdzam połączenie…';try{const response=await fetch('/api/replicate-check',{headers:{'X-Replicate-Token':token}});const result=await response.json();if(!response.ok||result.error)throw Error(result.error||'Błąd połączenia');$('graphicSettingsMessage').textContent='Połączenie działa'+(result.username?' — konto: '+result.username:'')+'. Uwaga: dostęp do konta nie oznacza darmowego kredytu dla wybranego modelu.'}catch(error){$('graphicSettingsMessage').textContent=error.message}finally{button.disabled=false}};
   }
-  if(typeof presets!=='undefined')presets.replicate={label:'Replicate FLUX Fill (test)',apiType:'openai',baseUrl:'https://api.replicate.com/v1',model:'black-forest-labs/flux-fill-pro'};
+  setupAiSettingsTabs();
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
   const graphicActions = $('graphicToolbar');
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
@@ -361,7 +380,7 @@
   widescreen4k.onclick = () => createLayout(wideKind(wideMethod.value));
   external4k.onclick = async () => {
     if(!selected || !sourceUsable || runningLayouts.size || queueRunning)return;
-    const token=(typeof config!=='undefined'&&config.provider==='replicate')?config.apiKey:'';
+    const token=graphicConfig.apiKey||'';
     if(!token){layoutInfo.textContent='W Ustawieniach AI wybierz Replicate FLUX Fill i wklej token API.';return;}
     const item=selected,image=$('graphicImage');setLayoutButtons(false);layoutProgress.hidden=false;layoutProgress.removeAttribute('value');layoutInfo.textContent='Replicate FLUX Fill: wysyłanie testu…';
     try{

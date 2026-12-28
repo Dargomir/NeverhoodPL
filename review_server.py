@@ -611,6 +611,19 @@ def generate_replicate_outpaint(root, ident, raw, prompt, token):
     raise ApiError("Replicate nie zakończyło zadania w wyznaczonym czasie.")
 
 
+def check_replicate_token(token):
+    if not isinstance(token,str) or not token.strip():
+        raise ApiError("Brak tokenu Replicate.")
+    request=urllib.request.Request("https://api.replicate.com/v1/account",headers={"Authorization":"Bearer "+token.strip()})
+    try:
+        with urllib.request.urlopen(request,timeout=30) as response:
+            data=json.loads(response.read().decode("utf-8"))
+            return {"ok":True,"username":data.get("username","")}
+    except urllib.error.HTTPError as exc:
+        detail=exc.read(800).decode("utf-8","replace")
+        raise ApiError("Replicate: token jest nieprawidłowy albo konto nie ma dostępu. "+detail) from exc
+
+
 def clean_base_url(value: str) -> str:
     """Allow HTTPS endpoints or explicit HTTP loopback for local providers (e.g. Ollama)."""
     if not isinstance(value, str) or not value.strip():
@@ -975,6 +988,9 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 return self._json(400,{"error":str(exc)})
             except OSError:
                 return self._json(500,{"error":"Nie można przenieść wersji do kosza."})
+        if parts.path == "/api/replicate-check":
+            if not self._local_origin(): return self._json(403,{"error":"Wymagany jest lokalny panel."})
+            return self._json(200,check_replicate_token(self.headers.get("X-Replicate-Token","")))
         if parts.path in ("/api/graphic-layout", "/api/graphic-ai", "/api/graphic-external"):
             if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
                 return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})
