@@ -261,3 +261,6 @@
 ## 0.3.54
 - Added category colors: green for fully accepted, purple for queued, gray for untouched.
 
+## 0.3.55
+- Made queued category coloring robust and applied the color to the full category container.
+
