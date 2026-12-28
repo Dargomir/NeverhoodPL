@@ -1,8 +1,12 @@
 """Offline contract tests. No API credentials, model requests or network sockets needed."""
 import io
 import json
+import struct
+import tempfile
 import unittest
 import urllib.error
+import zlib
+from pathlib import Path
 from unittest.mock import patch
 import review_server as s
 
@@ -13,6 +17,13 @@ class Response(io.BytesIO):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_7z_listing(self):
+        archive = Path(r"F:\tools\portable.7z")
+        s.validate_7z_listing(f"Path = {archive}\nType = 7z\n----------\nPath = ComfyUI_windows_portable/python_embeded/python.exe\nModified = 2026-01-01 10:00:00\n", archive)
+        for member in ("../escape", "C:/escape", "/escape"):
+            with self.assertRaises(RuntimeError):
+                s.validate_7z_listing(f"Path = {member}\n", archive)
+
     def setUp(self):
         self.key = 'TEST_KEY_NOT_REAL'
         self.config = dict(provider='custom', apiType='openai', baseUrl='https://example.invalid/v1', model='test-model', apiKey=self.key)
@@ -73,6 +84,46 @@ class ProviderTests(unittest.TestCase):
         handler.headers['Origin']='http://evil.example';self.assertFalse(handler._local_origin())
         handler.headers={'Host':'evil.example','Origin':'http://127.0.0.1:8765'};self.assertFalse(handler._local_origin())
 
+    def test_graphic_layout_drafts(self):
+        def chunk(name, data):
+            return struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data))
+        def png(w,h):
+            return (b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+
+                    chunk(b'IDAT',zlib.compress((b'\0'+b'\0'*(w*3))*h))+chunk(b'IEND',b''))
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            raw=png(9,18)
+            first=s.save_graphic_layout(root,'TEST_1','element',raw)
+            second=s.save_graphic_layout(root,'TEST_1','element',raw)
+            self.assertNotEqual(first['file'],second['file'])
+            self.assertEqual((root/first['file']).read_bytes(),raw)
+            self.assertEqual((first['width'],first['height']),(9,18))
+            with self.assertRaises(s.ApiError):s.save_graphic_layout(root,'../test','element',raw)
+            with self.assertRaises(s.ApiError):s.save_graphic_layout(root,'TEST_1','wide',raw)
+            self.assertEqual(s.save_graphic_layout(root,'TEST_1','wide',png(3840,2160))['width'],3840)
+
+    def test_outpaint_workflow_geometry(self):
+        graph=s.outpaint_workflow('example.png',768,576,'natural extension',7)
+        pad=graph['3']['inputs']
+        self.assertEqual((pad['left'],pad['right'],pad['top'],pad['bottom']),(128,128,0,0))
+        self.assertEqual(graph['4']['inputs']['text'],'natural extension')
+        self.assertEqual(graph['6']['inputs']['mask'],['3',1])
+
+    def test_ai_element_mocked_runner(self):
+        from PIL import Image
+        def fake_run(args, **kwargs):
+            with Image.open(args[2]) as image:
+                image.resize((image.width*4,image.height*4)).save(args[4])
+            return type('Result',(),{'returncode':0})()
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'extracted'; root.mkdir()
+            exe=root.parent/'tools'/'Real-ESRGAN'/'realesrgan-ncnn-vulkan.exe'; exe.parent.mkdir(parents=True); exe.touch()
+            buf=io.BytesIO(); Image.new('RGBA',(8,4),(10,20,30,120)).save(buf,'PNG')
+            with patch.object(s.subprocess,'run',side_effect=fake_run):
+                result=s.generate_graphic(root,'TEST','element',buf.getvalue(),'')
+            self.assertIn('_ai_',result['file'])
+            with Image.open(root/result['file']) as image:
+                self.assertEqual(image.size,(36,18)); self.assertEqual(image.getpixel((0,0))[3],120)
+
 
 if __name__ == '__main__':unittest.main()
-

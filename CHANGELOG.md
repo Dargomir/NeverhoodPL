@@ -1,5 +1,8 @@
 # Changelog Neverhood PL
 
+## 0.3.23
+- Instalator sprawdza dostępność 7-Zip przed pobieraniem oraz poprawnie rozpoznaje wpisy ścieżek w archiwum.
+
 ## 0.3.22
 - Instalator ComfyUI obsługuje teraz archiwa `.7z` przez 7-Zip; Windowsowy `tar.exe` nie jest już błędnie używany do ich rozpakowywania.
 

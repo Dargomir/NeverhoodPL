@@ -95,6 +95,22 @@ def download_local_tool(url, path, expected_hash=None):
     partial.replace(path)
 
 
+def validate_7z_listing(output, archive):
+    paths = []
+    for line in output.splitlines():
+        if not line.startswith("Path = "):
+            continue
+        entry = line[7:]
+        if entry.replace("\\", "/") == str(archive).replace("\\", "/"):
+            continue  # Archive metadata, not an extracted member.
+        normalized = entry.replace("\\", "/")
+        if not normalized or normalized.startswith("/") or ":" in normalized or ".." in normalized.split("/"):
+            raise RuntimeError("Niepoprawna sciezka w archiwum ComfyUI.")
+        paths.append(normalized)
+    if not paths:
+        raise RuntimeError("Nie znaleziono plikow w archiwum ComfyUI.")
+
+
 def install_image_ai():
     """Explicit Windows installer for the legacy NVIDIA portable build (GTX 10 series)."""
     tools = COMFY_PORTABLE.parent; tools.mkdir(exist_ok=True)
@@ -107,27 +123,14 @@ def install_image_ai():
                 if candidate.is_file():
                     seven = str(candidate)
                     break
-        tar = shutil.which("tar.exe")
-        if not seven and not tar:
-            raise RuntimeError("Brak 7-Zip. Zainstaluj 7-Zip albo rozpakuj ComfyUI Portable cu126 ręcznie do tools.")
+        if not seven:
+            raise RuntimeError("Brak 7-Zip. Zainstaluj 7-Zip przed pobraniem ComfyUI, aby uniknac ponownego pobierania archiwum.")
         with tempfile.TemporaryDirectory(prefix="comfy-install-", dir=tools) as temp:
             stage = Path(temp); archive = stage / "portable.7z"
             download_local_tool("https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia_cu126.7z", archive)
-            if seven:
-                listing = subprocess.run([seven,"l","-slt",str(archive)], capture_output=True, text=True, check=True)
-            else:
-                try:
-                    listing = subprocess.run([tar,"-tf",str(archive)], capture_output=True, text=True, check=True)
-                except subprocess.CalledProcessError as exc:
-                    raise RuntimeError("tar.exe nie obsługuje tego archiwum 7z. Zainstaluj 7-Zip.") from exc
-            for entry in listing.stdout.splitlines():
-                normalized = entry.split(" = ", 1)[-1].replace("\\", "/")
-                if normalized.startswith("/") or ":" in normalized or ".." in normalized.split("/"):
-                    raise RuntimeError("Niepoprawna sciezka w archiwum ComfyUI.")
-            if seven:
-                subprocess.run([seven,"x",str(archive),f"-o{stage}","-y"], check=True)
-            else:
-                subprocess.run([tar,"-xf",str(archive),"-C",str(stage)], check=True)
+            listing = subprocess.run([seven,"l","-slt","-sccUTF-8",str(archive)], capture_output=True, encoding="utf-8", check=True)
+            validate_7z_listing(listing.stdout, archive)
+            subprocess.run([seven,"x",str(archive),f"-o{stage}","-y"], check=True)
             candidates = list(stage.rglob("python_embeded/python.exe"))
             if not candidates:
                 raise RuntimeError("Nieznana struktura archiwum ComfyUI.")
@@ -518,7 +521,10 @@ def main():
     parser.add_argument("--install-image-ai", action="store_true", help="Install portable local image tools for GTX 10 series")
     args = parser.parse_args()
     if args.install_image_ai:
-        install_image_ai()
+        try:
+            install_image_ai()
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+            parser.exit(1, f"Instalator AI: {exc}\n")
         return
     server = ThreadingHTTPServer(("127.0.0.1", args.port), ReviewHandler)
     url = f"http://127.0.0.1:{server.server_port}/review.html"
