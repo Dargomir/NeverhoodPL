@@ -1,7 +1,7 @@
 {
-  "version": "0.3.13",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/5b186dc218c11aa772c40e7a25781e259bd2a401/releases/NeverhoodPL-0.3.13-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/1368912939052d06b667ac46b97c62d0923f367e",
-  "sha256": "9fc8ad1181b04bfa1035a1cabce720d9b4a6067b2883558b708c7daf9e69c2b0",
-  "notes": "Weryfikacja SHA256 oraz zapasowe pobieranie przez API GitHub."
+  "version": "0.3.14",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/fc441b6b3f87f4ac11e14188d85b3e108226717a/releases/NeverhoodPL-0.3.14-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/978a94debec46c8e9f3ef698130ded516d81a952",
+  "sha256": "91e506a4b0cfda93a39337135ece7098bceec57132126491933bf9f2e9c0bac7",
+  "notes": "Status Gotowe – bez zmian, przycisk w nagłówku, liczniki, powiększenie, diagnostyka AI."
 }
