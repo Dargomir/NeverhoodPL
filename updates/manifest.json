@@ -1,7 +1,7 @@
 {
-  "version": "0.3.25",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/de41d941496eb91a262e54455927b79bf56f614e/releases/NeverhoodPL-0.3.25-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/6f2e3b53cc72b0918cf7b1556a0914bacfdb0d31",
-  "sha256": "b7396e61accb346f9897d8d81fc448fca430e198b309a736d472d5b800a2225a",
-  "notes": "Image zoom, 16:9 queue, improved outpainting context."
+  "version": "0.3.26",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/367d18614a6634e5f1b779024913f69a5cdfd070/releases/NeverhoodPL-0.3.26-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/c7c70e2cc33241ccca0a7a8dc1cc6e9b7026de09",
+  "sha256": "0b3ad5f72d0cc06d4ed87fdbb48162eb8b4bc1e26d08b4e09b92cd5ab9dc6090",
+  "notes": "Two-stage widescreen refinement, per-image method and stage progress."
 }
