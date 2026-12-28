@@ -1,7 +1,7 @@
 {
-  "version": "0.3.14",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/fc441b6b3f87f4ac11e14188d85b3e108226717a/releases/NeverhoodPL-0.3.14-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/978a94debec46c8e9f3ef698130ded516d81a952",
-  "sha256": "91e506a4b0cfda93a39337135ece7098bceec57132126491933bf9f2e9c0bac7",
-  "notes": "Status Gotowe – bez zmian, przycisk w nagłówku, liczniki, powiększenie, diagnostyka AI."
+  "version": "0.3.15",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/357b58dbf1a6be921ab96d4eefeb312e208e8da9/releases/NeverhoodPL-0.3.15-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/a5d46c2a262d976c1d3dfd9f843bae1302da2f20",
+  "sha256": "473d3fe9d3cd9d78e4e2cd0ce5cfbb5b1fbbe0e3b4f20a52ce0c544fea928e30",
+  "notes": "Dwa tryby podglądu 4K, osobne lokalne wersje PNG bez nadpisywania źródeł."
 }
