@@ -1,7 +1,7 @@
 {
-  "version": "0.3.46",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/10bfc111bb83b8e2b1eb6c1dad6249e06d14a17f/releases/NeverhoodPL-0.3.46-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/e88f4cf2fd8d28d3e999f55f547cb147f6ec06ba",
-  "sha256": "9479df9a6b17dad2670118aa42a6d11c1217f863fbf26c4b8813ebe15295ada4",
-  "notes": "Immediate graphics execution is now an explicit toggle; otherwise scaling buttons select queue methods."
+  "version": "0.3.48",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/3e0ee1bad3c06cc1f1616e86899463bc28fd9165/releases/NeverhoodPL-0.3.48-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/d0568f36d8ebceaf1c348432b3c2ef1bc4518a28",
+  "sha256": "2dac06046c5ddbabe3589920d477c0e6ebe773229300da960c5f86448b1fa6d5",
+  "notes": "Aligned graphics controls and renamed immediate execution toggle."
 }
