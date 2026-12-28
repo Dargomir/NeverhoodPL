@@ -1,7 +1,7 @@
 {
-  "version": "0.3.39",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/bf75000da1acebd184000ad0f967f88c8f6174c9/releases/NeverhoodPL-0.3.39-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/4e921e4c9a20ecff2e51f4b3735b6cbaccd516e4",
-  "sha256": "25733fde16032c01609de968d2cf719ce18c6c05ff015f57ea8ef673e9c1b971",
-  "notes": "Fix external image test, ADC connection and 4K result."
+  "version": "0.3.40",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/bf1c7009db9ca6b371e02d024ccb8e36e732741a/releases/NeverhoodPL-0.3.40-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/f50cd86a7eb0ca86821d952981c768b93f92d2c8",
+  "sha256": "1ce463ddbfb29facae11988834c379626c1ab690ceddcae997babb40a474149b",
+  "notes": "Correct archive paths and verify core panel files. Remember graphic prompt."
 }
