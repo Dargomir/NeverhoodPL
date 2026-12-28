@@ -1,7 +1,7 @@
 {
-  "version": "0.3.59",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/f77cdaa4aec03899dc8a1d1f59b39d33db69da4b/releases/NeverhoodPL-0.3.59-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/560c4255d62c2682a36661b5d305d912c0a266ef",
-  "sha256": "54e8ff5c3c3efac662bc1ed3c66fcfb5a287b91d10bc0791efaa7bde1752954e",
-  "notes": "Fix category status lookup, green checked completed categories and regression tests."
+  "version": "0.3.60",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/43eadcd51f1d6a208077312aa543682ea54b77ea/releases/NeverhoodPL-0.3.60-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/1dd2311cb59b98bca6c0dacd6e76d9ed69f40166",
+  "sha256": "b094015830fefa01bf182391477906d7547b289d01187ab17d3d93d4e0d19f43",
+  "notes": "Multi-category graphics contact sheet, batch queue submission and persistent translation-needed flags."
 }
