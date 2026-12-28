@@ -1,7 +1,7 @@
 {
-  "version": "0.3.29",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/0cbecdd78aef9251362de6bc3ad685b5d3d3b391/releases/NeverhoodPL-0.3.29-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/13b32b441849952d23ff2193918a32860d51c39c",
-  "sha256": "ddbe6996cf9378d03eb7eba1994172376806dc576c8c54558c113f34bcf15101",
-  "notes": "Interactive graphics queue and exclusive local server port."
+  "version": "0.3.30",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/249ec8f9cfa2bfb6f4193890e0c64210efa17246/releases/NeverhoodPL-0.3.30-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/dc62b9ce3a1b6053ffddd03e3c4d00aaa0cbc86e",
+  "sha256": "9ebacb0bf74ca93907606f2cd8f02261ec72a474c60b680ea6a03b154acdb6a2",
+  "notes": "Local video catalog, test MP4 conversion and feathered panorama seams."
 }
