@@ -1,5 +1,8 @@
 # Changelog Neverhood PL
 
+## 0.3.22
+- Instalator ComfyUI obsługuje teraz archiwa `.7z` przez 7-Zip; Windowsowy `tar.exe` nie jest już błędnie używany do ich rozpakowywania.
+
 ## 0.3.21
 - Podgląd oryginału i wygenerowanej grafiki pokazuje teraz dokładną rozdzielczość w pikselach.
 

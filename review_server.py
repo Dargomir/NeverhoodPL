@@ -101,21 +101,37 @@ def install_image_ai():
     if not (COMFY_PORTABLE / "python_embeded/python.exe").is_file():
         if COMFY_PORTABLE.exists():
             raise RuntimeError(f"Niekompletna instalacja: {COMFY_PORTABLE}. Nie nadpisuje istniejacego folderu.")
+        seven = shutil.which("7z.exe") or shutil.which("7z")
+        if not seven:
+            for candidate in (Path(r"C:\Program Files\7-Zip\7z.exe"), Path(r"C:\Program Files (x86)\7-Zip\7z.exe")):
+                if candidate.is_file():
+                    seven = str(candidate)
+                    break
         tar = shutil.which("tar.exe")
-        if not tar:
-            raise RuntimeError("Brak tar.exe. Rozpakuj oficjalne ComfyUI Portable cu126 w tools.")
+        if not seven and not tar:
+            raise RuntimeError("Brak 7-Zip. Zainstaluj 7-Zip albo rozpakuj ComfyUI Portable cu126 ręcznie do tools.")
         with tempfile.TemporaryDirectory(prefix="comfy-install-", dir=tools) as temp:
             stage = Path(temp); archive = stage / "portable.7z"
             download_local_tool("https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia_cu126.7z", archive)
-            listing = subprocess.run([tar,"-tf",str(archive)], capture_output=True, text=True, check=True)
+            if seven:
+                listing = subprocess.run([seven,"l","-slt",str(archive)], capture_output=True, text=True, check=True)
+            else:
+                try:
+                    listing = subprocess.run([tar,"-tf",str(archive)], capture_output=True, text=True, check=True)
+                except subprocess.CalledProcessError as exc:
+                    raise RuntimeError("tar.exe nie obsługuje tego archiwum 7z. Zainstaluj 7-Zip.") from exc
             for entry in listing.stdout.splitlines():
-                normalized = entry.replace("\\", "/")
+                normalized = entry.split(" = ", 1)[-1].replace("\\", "/")
                 if normalized.startswith("/") or ":" in normalized or ".." in normalized.split("/"):
                     raise RuntimeError("Niepoprawna sciezka w archiwum ComfyUI.")
-            subprocess.run([tar,"-xf",str(archive),"-C",str(stage)], check=True)
-            portable = stage / "ComfyUI_windows_portable"
-            if not (portable / "python_embeded/python.exe").is_file():
+            if seven:
+                subprocess.run([seven,"x",str(archive),f"-o{stage}","-y"], check=True)
+            else:
+                subprocess.run([tar,"-xf",str(archive),"-C",str(stage)], check=True)
+            candidates = list(stage.rglob("python_embeded/python.exe"))
+            if not candidates:
                 raise RuntimeError("Nieznana struktura archiwum ComfyUI.")
+            portable = candidates[0].parent.parent
             portable.rename(COMFY_PORTABLE)
     model = COMFY_PORTABLE / "ComfyUI/models/checkpoints" / OUTPAINT_MODEL
     model.parent.mkdir(parents=True, exist_ok=True)
