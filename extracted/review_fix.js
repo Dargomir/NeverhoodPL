@@ -48,7 +48,7 @@
   setupAiSettingsTabs();
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
   const graphicActions = $('graphicToolbar');
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.46';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.47';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -158,7 +158,34 @@
   left.append(originalHead, originalImage, $('graphicEmpty'));
   right.append(resultHead, layoutPreview, resultActions, versionNotice, layoutResults);
   compare.append(left,right);
-  $('graphicPanel').append(prompt, layoutInfo, layoutProgress, compare);
+  const categoryPreview=document.createElement('section');categoryPreview.id='categoryPreview';categoryPreview.hidden=true;
+  categoryPreview.style.cssText='margin-top:14px;padding:12px;border:1px solid var(--edge);border-radius:8px;background:#202521';
+  $('graphicPanel').append(prompt, layoutInfo, layoutProgress, compare, categoryPreview);
+  const categorySelection=new Set();
+  function showCategoryPreview(key,entries){
+    categoryPreview.replaceChildren();categoryPreview.hidden=false;categorySelection.clear();
+    const head=document.createElement('div');head.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px';
+    const title=document.createElement('strong');title.textContent=`Grafiki ${key.replace('x',' × ')} px (${entries.length})`;
+    const all=document.createElement('input');all.type='checkbox';all.setAttribute('aria-label','Zaznacz całą kategorię');
+    const allLabel=document.createElement('label');allLabel.append(all,document.createTextNode(' Zaznacz całą kategorię'));
+    const send=document.createElement('button');send.type='button';send.textContent='Dodaj zaznaczone do kolejki';
+    const state=document.createElement('span');state.className='note';
+    const grid=document.createElement('div');grid.style.cssText='display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start';
+    const cards=[];
+    for(const entry of entries){
+      const item=current(entry),card=document.createElement('div');card.style.cssText='width:180px;padding:8px;border:1px solid var(--edge);border-radius:6px;background:#171b18';
+      const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Zaznacz '+item.id);
+      check.onchange=()=>{check.checked?categorySelection.add(item.id):categorySelection.delete(item.id);all.checked=categorySelection.size===entries.length;};
+      const label=document.createElement('div');label.className='note';label.textContent=item.id;
+      const img=document.createElement('img');img.alt=item.id;img.style.cssText='display:block;width:100%;height:130px;object-fit:contain;background:#050505;margin-top:6px;cursor:pointer';
+      img.src=item.uploaded_graphic||item.preview||`graphics_preview/${item.id}.png`;
+      img.onclick=()=>open(entry);
+      card.append(check,label,img);grid.append(card);cards.push(check);
+    }
+    all.onchange=()=>{for(const check of cards){check.checked=all.checked;}for(const entry of entries){all.checked?categorySelection.add(entry.id):categorySelection.delete(entry.id);}};
+    send.onclick=()=>{const ids=[...categorySelection];if(!ids.length){state.textContent='Najpierw zaznacz grafiki.';return;}for(const id of ids){const item=entries.find(x=>x.id===id);if(item)enqueue(current(item),wideMethod.value);}state.textContent=`Dodano do kolejki: ${ids.length}`;rebuild();};
+    head.append(title,allLabel,send,state);categoryPreview.append(head,grid);
+  }
   let dismissZoom = null;
   function showZoom(image, name, event) {
     if (event) { event.preventDefault(); event.stopPropagation(); }
@@ -737,7 +764,7 @@
   rebuild = function fixedRebuild() {
     if(mode==="videos"){$("queueOverview").hidden=true;renderVideos();updateProgress();syncQueue();return;}
     if(mode==='graphics_queue'){renderQueue();updateProgress();syncQueue();return;}
-    $('queueOverview').hidden=true;queueRows.clear();queueFilterReady=false;
+    $('queueOverview').hidden=true;queueRows.clear();queueFilterReady=false;categoryPreview.hidden=true;
     originalRebuild();
     if (mode.startsWith('graphics')) {
       const rows = Array.from($('list').children),groups=new Map(),totals=new Map();
@@ -763,7 +790,8 @@
         summary.append(label,count);
         const contents=document.createElement('div');contents.className='resolution-items';
         for(const entry of entries){contents.append(entry.row);ordered.push(entry.item);}
-        group.append(summary,contents);group.open=filtering||expandedGroups.has(key);
+         summary.onclick=()=>showCategoryPreview(key,entries.map(entry=>entry.item));
+         group.append(summary,contents);group.open=filtering||expandedGroups.has(key);
         group.ontoggle=()=>{if(!filtering&&group.isConnected!==false){if(group.open)expandedGroups.add(key);else expandedGroups.delete(key);}};
         $('list').append(group);
       }
@@ -776,6 +804,7 @@
   const originalOpen = open;
   open = function fixedOpen(item) {
     if (dismissZoom) dismissZoom();
+    categoryPreview.hidden=true;
     if(mode==='graphics_all')expandedGroups.add(resolutionKey(item));
     originalOpen(item);
     if(mode==="videos"){openVideo(item);return;}

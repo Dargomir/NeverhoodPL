@@ -234,3 +234,7 @@
 - Changed “Wykonaj od razu” into an on/off toggle.
 - Scaling buttons execute immediately only when that toggle is enabled; otherwise they only select a method for the queue.
 
+## 0.3.47
+- Added category-level graphics preview with side-by-side originals.
+- Added per-image and select-all category checkboxes for queue submission.
+
