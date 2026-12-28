@@ -1,7 +1,7 @@
 {
-  "version": "0.3.23",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/25b81163771ee5a3153fdede9193335d1b46e4b4/releases/NeverhoodPL-0.3.23-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/de016c5f2a9378b870013158cf9d89dae5ec7009",
-  "sha256": "76e9533e6dc5b93e5a1c8c0cae857340b207077995d8ce40c0315e72a76f9516",
-  "notes": "Sprawdzenie 7-Zip przed pobraniem i poprawna walidacja ścieżek."
+  "version": "0.3.24",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/43bda5c99fed5fc5c3a4e31f99f07d1cb4c8862c/releases/NeverhoodPL-0.3.24-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/9874d9ec80057dec10c5d1bb29f18921b6b784e1",
+  "sha256": "7a699804f7bc108f7f3331b5f399b31dd90de17f925dffd6241a700664028d9a",
+  "notes": "Manifest GitHub API i RAW; wybór najnowszej poprawnej wersji."
 }
