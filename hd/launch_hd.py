@@ -46,7 +46,7 @@ def prepare(project, output):
             temporary = target.with_suffix(".partial")
             source.seek(start)
             remaining = size
-            print(f"Przygotowuję {name} ({size:,} bajtów)", flush=True)
+            print(f"Przygotowuj� {name} ({size:,} bajt�w)", flush=True)
             with temporary.open("wb") as out:
                 while remaining:
                     block = source.read(min(remaining, 1024*1024))
@@ -63,6 +63,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--project", type=Path, default=Path(r"F:\NeverhoodPL"))
     p.add_argument("--scale", type=int, choices=[1, 2, 4], default=4)
+    p.add_argument("--filter", choices=["nearest", "linear", "enhanced"], default="enhanced",
+                   help="Display-only filter; no replacement assets")
+    p.add_argument("--probe", action="store_true", help="Enable the synthetic diagnostic overlay")
     p.add_argument("--prepare-only", action="store_true")
     args = p.parse_args()
     exe = HERE / "scummvm.exe"
@@ -72,11 +75,15 @@ def main():
     prepare(args.project, data)
     if args.prepare_only:
         return
-    shutil.copyfile(HERE / "neverhood-hd-test.png", data / "neverhood-hd-test.png")
+    if args.probe:
+        shutil.copyfile(HERE / "neverhood-hd-test.png", data / "neverhood-hd-test.png")
     saves = HERE / "test-saves"
     saves.mkdir(exist_ok=True)
     config = HERE / "neverhood-hd-test.ini"
-    config.write_text(f"[scummvm]\nneverhood_hd_scale={args.scale}\nfullscreen=false\n", encoding="utf-8")
+    filter_mode = {"nearest": 0, "linear": 1, "enhanced": 2}[args.filter]
+    config.write_text(f"[scummvm]\nneverhood_hd_scale={args.scale}\n"
+                      f"neverhood_hd_filter={filter_mode}\nneverhood_hd_probe={'true' if args.probe else 'false'}\n"
+                      "fullscreen=false\n", encoding="utf-8")
     result = subprocess.run([str(exe), f"--config={config}", f"--path={data}",
                              f"--extrapath={HERE}", f"--savepath={saves}", "neverhood:neverhood"], cwd=HERE)
     if result.returncode:
@@ -85,3 +92,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

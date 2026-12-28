@@ -1,10 +1,28 @@
-# Neverhood HD — eksperymentalna warstwa prezentacji
+# Neverhood HD - eksperymentalna warstwa prezentacji
 
-Niezależna od aplikacji tłumaczeniowej. Nie zawiera danych, grafik ani muzyki gry.
-To prototyp, nie gotowa modyfikacja. Zachowuje logiczny ekran 640×480.
-Opcjonalnie rysuje scenę na buforze RGBA 1280×960 lub 2560×1920 i kompozytuje
-syntetyczny plik PNG bezpośrednio w wysokiej rozdzielczości. Pozycja testu:
-(32,32) w współrzędnych logicznych, obszar 100×70.
+## Tryby filtrowania obrazu
+
+Uruchom `start_hd_test.bat` (domy�lnie: 4�, �agodne wyostrzenie i interpolacja).
+Por�wnanie z pozosta�ymi trybami:
+
+```bat
+start_hd_test.bat --filter nearest
+start_hd_test.bat --filter linear
+start_hd_test.bat --filter enhanced
+start_hd_test.bat --scale 2 --filter enhanced
+start_hd_test.bat --probe
+```
+
+Nak�adka diagnostyczna jest domy�lnie wy��czona. Filtry dzia�aj� na gotowej
+klatce w czasie rzeczywistym, tak�e na filmach. Nie tworz� grafiki o nowych
+szczeg��ach i nie podmieniaj� oryginalnych zasob�w. Dane i zapisy pozostaj�
+w dotychczasowym katalogu testu.
+
+Niezale�na od aplikacji t�umaczeniowej. Nie zawiera danych, grafik ani muzyki gry.
+To prototyp, nie gotowa modyfikacja. Zachowuje logiczny ekran 640�480.
+Opcjonalnie rysuje scen� na buforze RGBA 1280�960 lub 2560�1920 i kompozytuje
+syntetyczny plik PNG bezpo�rednio w wysokiej rozdzielczo�ci. Pozycja testu:
+(32,32) w wsp��rz�dnych logicznych, obszar 100�70.
 
 ## Test modelu na Pythonie
 
@@ -14,11 +32,11 @@ python -m unittest test_probe
 python probe.py --out probe-output
 ```
 
-Wyniki są sztuczną planszą geometryczną, a nie zrzutami z gry.
+Wyniki s� sztuczn� plansz� geometryczn�, a nie zrzutami z gry.
 
-## Modyfikacja źródeł
+## Modyfikacja �r�de�
 
-Wymagana dokładna rewizja ScummVM:
+Wymagana dok�adna rewizja ScummVM:
 `385dc72fe302b4b09b967ab4fd9cb47e5c4ae647`.
 
 ```sh
@@ -28,16 +46,17 @@ python apply_scummvm_hd.py scummvm --check
 python apply_scummvm_hd.py scummvm
 ```
 
-Następnie skonfiguruj kompilację ScummVM z obsługą Neverhood, SDL2 i PNG.
-W konfiguracji właściwego celu gry ustaw `neverhood_hd_scale=4` (lub 2).
-Własny PNG z `probe-output/neverhood-hd-test.png` umieść w katalogu danych
-testowego celu gry. Brak pliku oznacza brak nakładki. Usunięcie tego ustawienia
+Nast�pnie skonfiguruj kompilacj� ScummVM z obs�ug� Neverhood, SDL2 i PNG.
+W konfiguracji w�a�ciwego celu gry ustaw `neverhood_hd_scale=4` (lub 2).
+W�asny PNG z `probe-output/neverhood-hd-test.png` umie�� w katalogu danych
+testowego celu gry. Brak pliku oznacza brak nak�adki. Usuni�cie tego ustawienia
 przywraca pierwotny tryb.
 
 ## Ograniczenia
 
-Eksperyment podnosi rozdzielczość prezentacji, a nie każdego elementu sceny.
-PNG jest nakładką testową, nie zamiennikiem zasobu gry. Nie gwarantuje prawidłowej
-obsługi kursora, menu ScummVM, zapisów, wszystkich przejść palety ani wydajności.
-Przed użyciem na właściwym projekcie konieczny jest test kompilacji i test gry
-na legalnie posiadanych danych. Nie modyfikuje plików BLB ani NRG.
+Eksperyment podnosi rozdzielczo�� prezentacji, a nie ka�dego elementu sceny.
+PNG jest nak�adk� testow�, nie zamiennikiem zasobu gry. Nie gwarantuje prawid�owej
+obs�ugi kursora, menu ScummVM, zapis�w, wszystkich przej�� palety ani wydajno�ci.
+Przed u�yciem na w�a�ciwym projekcie konieczny jest test kompilacji i test gry
+na legalnie posiadanych danych. Nie modyfikuje plik�w BLB ani NRG.
+

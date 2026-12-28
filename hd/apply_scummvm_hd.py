@@ -1,6 +1,6 @@
 """Opt-in HD presentation experiment for an upstream ScummVM checkout.
 
-Does not read or modify game resources. Only modifies three source code files
+Does not read or modify game resources. Only modifies source code files
 inside an explicitly supplied checkout of the pinned upstream revision.
 """
 import argparse
@@ -19,13 +19,17 @@ def once(text, old, new):
 def rewrite(root: Path):
     engine = root / "engines/neverhood"
     files = {name: (engine / name).read_text(encoding="utf-8")
-             for name in ("neverhood.h", "neverhood.cpp", "screen.h", "screen.cpp")}
+             for name in ("neverhood.h", "neverhood.cpp", "screen.h", "screen.cpp", "mouse.cpp")}
     h = once(files["neverhood.h"], "\tint16 _mouseX, _mouseY;",
-             "\tint16 _mouseX, _mouseY;\n\tint _hdScale = 1;")
+             "\tint16 _mouseX, _mouseY;\n\tint _hdScale = 1;\n\tint _hdFilter = 2;")
     n = once(files["neverhood.cpp"], "\tinitGraphics(640, 480);", """\t// Experimental presentation resolution; all engine coordinates remain 640x480.
 \tif (ConfMan.hasKey("neverhood_hd_scale")) {
 \t\tconst int s = ConfMan.getInt("neverhood_hd_scale");
 \t\tif (s == 2 || s == 4) _hdScale = s;
+\t}
+\tif (ConfMan.hasKey("neverhood_hd_filter")) {
+\t\tconst int f = ConfMan.getInt("neverhood_hd_filter");
+\t\tif (f >= 0 && f <= 2) _hdFilter = f;
 \t}
 \tif (_hdScale == 1) {
 \t\tinitGraphics(640, 480);
@@ -52,10 +56,11 @@ def rewrite(root: Path):
 #include "common/config-manager.h"
 #include "common/fs.h"
 #include "image/png.h"
+#include "graphics/cursorman.h"
 #include "common/textconsole.h" """)
     s = once(s, "\t_microTiles = new MicroTileArray(640, 480);",
              """\t_microTiles = new MicroTileArray(640, 480);
-\tif (_vm->_hdScale > 1) {
+\tif (_vm->_hdScale > 1 && ConfMan.hasKey("neverhood_hd_probe") && ConfMan.getBool("neverhood_hd_probe")) {
 #ifdef USE_PNG
 \t\tCommon::File file;
 \t\tconst Common::FSNode node(ConfMan.getPath("path").appendComponent("neverhood-hd-test.png"));
@@ -88,17 +93,54 @@ def rewrite(root: Path):
 \t} else for (RectangleList::iterator ri = updateRects->begin(); ri != updateRects->end(); ++ri) {
 \t\tCommon::Rect &r = *ri;""")
     s = once(s, "\t\t_vm->_system->getPaletteManager()->setPalette(tempPalette, 0, 256);",
-             """\t\tif (_vm->_hdScale > 1)
+             """\t\tif (_vm->_hdScale > 1) {
 \t\t\tmemcpy(_hdPalette, tempPalette, sizeof(_hdPalette));
+\t\t\tif (CursorMan.supportsCursorPalettes())
+\t\t\t\tCursorMan.replaceCursorPalette(tempPalette, 0, 256);
+\t\t}
 \t\telse
 \t\t\t_vm->_system->getPaletteManager()->setPalette(tempPalette, 0, 256);""")
-    s = once(s, "uint32 Screen::getNextFrameTime() {", """// The low-resolution indexed scene remains untouched. Composite the RGBA
+    s = once(s, "uint32 Screen::getNextFrameTime() {", """// Generic display-only contrast enhancement. It operates on the composed
+// frame, never on disk assets. A separate input keeps results deterministic.
+static uint8 hdSharpenChannel(int center, int left, int right, int up, int down) {
+\tconst int value = center + (4 * center - left - right - up - down) / 12;
+\treturn (uint8)(value < 0 ? 0 : (value > 255 ? 255 : value));
+}
+
+static Graphics::Surface *hdSharpen(const Graphics::Surface &src) {
+\tGraphics::Surface *out = new Graphics::Surface();
+\tout->copyFrom(src);
+\tconst Graphics::PixelFormat &f = src.format;
+\tfor (int y = 1; y < src.h - 1; ++y) {
+\t\tfor (int x = 1; x < src.w - 1; ++x) {
+\t\t\tuint8 a, r, g, b, lr, lg, lb, rr, rg, rb, ur, ug, ub, dr, dg, db;
+\t\t\tf.colorToARGB(src.getPixel(x, y), a, r, g, b);
+\t\t\tf.colorToRGB(src.getPixel(x-1, y), lr, lg, lb);
+\t\t\tf.colorToRGB(src.getPixel(x+1, y), rr, rg, rb);
+\t\t\tf.colorToRGB(src.getPixel(x, y-1), ur, ug, ub);
+\t\t\tf.colorToRGB(src.getPixel(x, y+1), dr, dg, db);
+\t\t\tout->setPixel(x, y, f.ARGBToColor(a,
+\t\t\t    hdSharpenChannel(r, lr, rr, ur, dr),
+\t\t\t    hdSharpenChannel(g, lg, rg, ug, dg),
+\t\t\t    hdSharpenChannel(b, lb, rb, ub, db)));
+\t\t}
+\t}
+\treturn out;
+}
+
+// The low-resolution indexed scene remains untouched. Composite the RGBA
 // probe *after* scaling and before presentation, so native detail is retained.
 void Screen::presentHD() {
 \tconst int scale = _vm->_hdScale;
 \tconst Graphics::PixelFormat format = _vm->_system->getScreenFormat();
 \tGraphics::Surface *rgba = _backScreen->convertTo(format, _hdPalette);
-\tGraphics::Surface *frame = rgba->scale(640 * scale, 480 * scale, false);
+\tif (_vm->_hdFilter == 2) {
+\t\tGraphics::Surface *sharpened = hdSharpen(*rgba);
+\t\trgba->free();
+\t\tdelete rgba;
+\t\trgba = sharpened;
+\t}
+\tGraphics::Surface *frame = rgba->scale(640 * scale, 480 * scale, _vm->_hdFilter != 0);
 \trgba->free();
 \tdelete rgba;
 \tif (_hdTest) {
@@ -124,7 +166,10 @@ void Screen::presentHD() {
 }
 
 uint32 Screen::getNextFrameTime() {""")
-    result = {"neverhood.h": h, "neverhood.cpp": n, "screen.h": sh, "screen.cpp": s}
+    m = once(files["mouse.cpp"], "\t\tCursorMan.replaceCursor(*cursorSurface, -_drawOffset.x, -_drawOffset.y, 0);",
+             """\t\tconst frac_t cursorScale = FRAC_ONE * _vm->_hdScale;
+\t\tCursorMan.replaceCursor(*cursorSurface, -_drawOffset.x, -_drawOffset.y, 0, nullptr, cursorScale, cursorScale);""")
+    result = {"neverhood.h": h, "neverhood.cpp": n, "screen.h": sh, "screen.cpp": s, "mouse.cpp": m}
     return {engine / name: value for name, value in result.items()}
 
 
@@ -150,3 +195,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
