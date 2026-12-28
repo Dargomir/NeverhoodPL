@@ -1,3 +1,8 @@
+## 0.3.41
+- Replace discontinued Imagen endpoint with Gemini 3.1 Flash Image (Nano Banana 2).
+- Migrate legacy European region settings to the EU multi-region endpoint.
+- Verify model access using countTokens; generate from image and visual guide, restore center locally.
+
 ## 0.3.40
 - Preserve extracted/ paths in update archives; verify core files before reporting success.
 - Default outpainting prompt, automatically remembered globally and per graphic.

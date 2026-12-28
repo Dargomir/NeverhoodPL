@@ -657,39 +657,82 @@ def vertex_access_token():
     return token
 
 
+VERTEX_IMAGE_MODEL = "gemini-3.1-flash-image"
+
+
+def vertex_image_url(project, location, operation="generateContent"):
+    if not isinstance(project,str) or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]",project.strip()):
+        raise ApiError("Niepoprawny Google Cloud Project ID.")
+    location=(location or "eu").strip()
+    if location.startswith("europe-"): location="eu"
+    if location not in ("eu","us","global"): raise ApiError("Gemini 3.1 Flash Image: wybierz eu, us lub global.")
+    host="aiplatform.googleapis.com" if location=="global" else f"aiplatform.{location}.rep.googleapis.com"
+    return f"https://{host}/v1/projects/{project.strip()}/locations/{location}/publishers/google/models/{VERTEX_IMAGE_MODEL}:{operation}"
+
+
+def vertex_request(url, token, payload, timeout=300):
+    request=urllib.request.Request(url,data=json.dumps(payload).encode("utf-8"),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+    try:
+        with urllib.request.urlopen(request,timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail=exc.read(8192).decode("utf-8","replace")
+        try: detail=json.loads(detail).get("error",{}).get("message",detail)
+        except (ValueError,TypeError,AttributeError): pass
+        raise ApiError(f"Google Gemini HTTP {exc.code}: {str(detail)[:1500]}") from exc
+
+
 def generate_vertex_outpaint(root, ident, raw, prompt, project, location):
     from PIL import Image, ImageDraw
     ident=graphic_layout_id(ident)
-    if not isinstance(project,str) or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]",project.strip()):
-        raise ApiError("Niepoprawny Google Cloud Project ID.")
-    location=(location or "europe-west4").strip()
-    if not re.fullmatch(r"[a-z0-9-]+",location): raise ApiError("Niepoprawny region Vertex AI.")
+    url=vertex_image_url(project,location)
     exe = external_upscaler(root)
     token = vertex_access_token()
     with Image.open(io.BytesIO(raw)) as opened:
         if opened.format!="PNG" or opened.width*opened.height>8_000_000: raise ApiError("Wymagany PNG do 8 megapikseli.")
         source=opened.convert("RGB")
     canvas_size=(1024,576);box=fit_box(source.size,canvas_size)
-    canvas=Image.new("RGB",canvas_size,(0,0,0));canvas.paste(source.resize((box[2]-box[0],box[3]-box[1]),Image.Resampling.LANCZOS),box[:2])
-    mask=Image.new("L",canvas_size,255);ImageDraw.Draw(mask).rectangle(box,fill=0)
+    if box==(0,0,*canvas_size):
+        raise ApiError("Grafika ma już proporcje 16:9. Użyj lokalnego skalowania 4K.")
+    canvas=Image.new("RGB",canvas_size,(255,0,255));canvas.paste(source.resize((box[2]-box[0],box[3]-box[1]),Image.Resampling.LANCZOS),box[:2])
+    mask=Image.new("L",canvas_size,255);ImageDraw.Draw(mask).rectangle((box[0],box[1],box[2]-1,box[3]-1),fill=0)
     def b64(image):
         buf=io.BytesIO();image.save(buf,"PNG");return __import__("base64").b64encode(buf.getvalue()).decode("ascii")
-    payload={"instances":[{"prompt":prompt or "Continue the existing clay surface, texture, lighting and shapes. Do not add objects, text, buttons, screens or repeated patterns.","referenceImages":[{"referenceType":"REFERENCE_TYPE_RAW","referenceId":1,"referenceImage":{"bytesBase64Encoded":b64(canvas)}},{"referenceType":"REFERENCE_TYPE_MASK","referenceId":2,"referenceImage":{"bytesBase64Encoded":b64(mask)},"maskImageConfig":{"maskMode":"MASK_MODE_USER_PROVIDED","dilation":0.03}}]}],"parameters":{"editConfig":{"baseSteps":35},"editMode":"EDIT_MODE_OUTPAINT","sampleCount":1}}
-    url=f"https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/publishers/google/models/imagen-3.0-capability-001:predict"
-    request=urllib.request.Request(url,data=json.dumps(payload).encode("utf-8"),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
-    try:
-        with urllib.request.urlopen(request,timeout=300) as response:data=json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail=exc.read(1200).decode("utf-8","replace");raise ApiError("Vertex AI: "+detail) from exc
-    predictions=data.get("predictions") or []
-    if not predictions or not predictions[0].get("bytesBase64Encoded"):raise ApiError("Vertex AI nie zwróciło obrazu.")
-    result=__import__("base64").b64decode(predictions[0]["bytesBase64Encoded"])
-    return save_external_panorama(root,ident,result,exe,"vertex")
+    # This model accepts reference images, not a native binary editing mask.
+    # Mark editable areas explicitly and restore the original center locally.
+    instruction=("Edit IMAGE 1; IMAGE 2 is a location guide only, white means fill and black means preserve. "
+                 "Replace every magenta area of image 1 indicated by the white guide with a seamless continuation. "
+                 "Do not move, recrop, rescale, duplicate or redraw the existing center. Return one full 16:9 image, no mask, no magenta. "
+                 + (prompt or "Continue the surrounding material, lighting and textures naturally."))
+    payload={"contents":[{"role":"user","parts":[{"text":instruction},
+        {"inlineData":{"mimeType":"image/png","data":b64(canvas)}},
+        {"inlineData":{"mimeType":"image/png","data":b64(mask)}}]}],
+        "generationConfig":{"responseModalities":["IMAGE"],"imageConfig":{"aspectRatio":"16:9","imageSize":"1K"}}}
+    data=vertex_request(url,token,payload)
+    for candidate in data.get("candidates",[]):
+        for part in candidate.get("content",{}).get("parts",[]):
+            inline=part.get("inlineData") or part.get("inline_data") or {}
+            if not inline.get("data"):continue
+            result=__import__("base64").b64decode(inline["data"])
+            with Image.open(io.BytesIO(result)) as opened:
+                if abs(opened.width/opened.height-16/9)>0.025:
+                    raise ApiError("Gemini zwrócił inne proporcje niż 16:9. Wynik nie został zapisany.")
+                panorama=opened.convert("RGB").resize(canvas_size,Image.Resampling.LANCZOS)
+            panorama=blend_panorama_seam(panorama,source,box,feather=12)
+            buf=io.BytesIO();panorama.save(buf,"PNG")
+            return save_external_panorama(root,ident,buf.getvalue(),exe,"vertex")
+    raise ApiError("Gemini nie zwrócił obrazu. "+str(data.get("promptFeedback") or [c.get("finishReason") for c in data.get("candidates",[])])[:500])
 
 
-def check_vertex_adc():
-    vertex_access_token()
-    return {"ok":True,"message":"Lokalne poświadczenia ADC działają. Dostęp do modelu zostanie sprawdzony przy pierwszym renderze."}
+def check_vertex_adc(project="",location="eu"):
+    token=vertex_access_token()
+    if not project:
+        return {"ok":True,"message":"Lokalne poświadczenia ADC działają. Nie sprawdzono dostępu do modelu."}
+    data=vertex_request(vertex_image_url(project,location,"countTokens"),token,
+                        {"contents":[{"role":"user","parts":[{"text":"Connection test"}]}]},timeout=30)
+    if "totalTokens" not in data:
+        raise ApiError("Google nie potwierdził dostępu do modelu.")
+    return {"ok":True,"message":"ADC i dostęp do Gemini 3.1 Flash Image działają (test countTokens, bez generowania obrazu)."}
 
 
 def clean_base_url(value: str) -> str:
@@ -1062,8 +1105,8 @@ class ReviewHandler(SimpleHTTPRequestHandler):
             except (ApiError,urllib.error.URLError,TimeoutError) as exc:return self._json(400,{"error":str(exc)})
         if parts.path == "/api/vertex-check":
             if not self._local_origin(): return self._json(403,{"error":"Wymagany jest lokalny panel."})
-            try:return self._json(200,check_vertex_adc())
-            except ApiError as exc:return self._json(400,{"error":str(exc)})
+            try:return self._json(200,check_vertex_adc(self.headers.get("X-Vertex-Project",""),self.headers.get("X-Vertex-Location","eu")))
+            except (ApiError,urllib.error.URLError,TimeoutError) as exc:return self._json(400,{"error":str(exc)})
         if parts.path in ("/api/graphic-layout", "/api/graphic-ai", "/api/graphic-external", "/api/graphic-vertex"):
             if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
                 return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})
@@ -1076,7 +1119,7 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 if len(raw) != length:
                     raise ApiError("Niekompletny PNG.")
                 if parts.path == "/api/graphic-vertex":
-                    result=generate_vertex_outpaint(ROOT,params.get("id",[""])[0],raw,params.get("prompt",[""])[0],self.headers.get("X-Vertex-Project",""),self.headers.get("X-Vertex-Location","europe-west4"))
+                    result=generate_vertex_outpaint(ROOT,params.get("id",[""])[0],raw,params.get("prompt",[""])[0],self.headers.get("X-Vertex-Project",""),self.headers.get("X-Vertex-Location","eu"))
                     return self._json(200,result)
                 if parts.path == "/api/graphic-external":
                     token=self.headers.get("X-Replicate-Token","")

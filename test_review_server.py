@@ -34,12 +34,36 @@ class ProviderTests(unittest.TestCase):
         from unittest.mock import Mock
         handler=object.__new__(s.ReviewHandler)
         handler.path="/api/vertex-check"
+        handler.headers={}
         handler._local_origin=Mock(return_value=True)
         handler._json=Mock()
         with patch.object(s,"vertex_access_token",return_value="fake-token"):
             handler.do_POST()
         self.assertEqual(handler._json.call_args.args[0],200)
         self.assertTrue(handler._json.call_args.args[1]["ok"])
+
+    def test_vertex_gemini_request_and_center(self):
+        import base64
+        from PIL import Image
+        original=io.BytesIO()
+        Image.new("RGB",(640,480),(20,40,60)).save(original,"PNG")
+        generated=io.BytesIO()
+        Image.new("RGB",(1024,576),(180,160,140)).save(generated,"JPEG")
+        reply={"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/jpeg","data":base64.b64encode(generated.getvalue()).decode()}}]}}]}
+        with patch.object(s,"external_upscaler",return_value=Path("fake.exe")),patch.object(s,"vertex_access_token",return_value="fake"),patch.object(s,"vertex_request",return_value=reply) as request,patch.object(s,"save_external_panorama",return_value={"file":"fake"}) as save:
+            s.generate_vertex_outpaint(Path("."),"synthetic",original.getvalue(),"Extend texture","test-project","europe-west4")
+            url,token,payload=request.call_args.args
+            self.assertEqual(url,"https://aiplatform.eu.rep.googleapis.com/v1/projects/test-project/locations/eu/publishers/google/models/gemini-3.1-flash-image:generateContent")
+            self.assertEqual(payload["generationConfig"]["imageConfig"]["aspectRatio"],"16:9")
+            self.assertEqual(len(payload["contents"][0]["parts"]),3)
+            with Image.open(io.BytesIO(save.call_args.args[2])) as result:
+                self.assertEqual(result.getpixel((512,288)),(20,40,60))
+                self.assertEqual(result.size,(1024,576))
+
+    def test_vertex_count_tokens_checks_selected_model(self):
+        with patch.object(s,"vertex_access_token",return_value="fake"),patch.object(s,"vertex_request",return_value={"totalTokens":3}) as request:
+            self.assertTrue(s.check_vertex_adc("test-project","eu")["ok"])
+            self.assertTrue(request.call_args.args[0].endswith("gemini-3.1-flash-image:countTokens"))
 
     def test_exclusive_socket(self):
         from unittest.mock import Mock

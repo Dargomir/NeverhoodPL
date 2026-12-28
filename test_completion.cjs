@@ -93,6 +93,8 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   assert(externalCalls[0].url.startsWith('/api/graphic-vertex?id=graphic'));
   assert(externalCalls[0].url.includes(encodeURIComponent('Continue only the clay texture')));
   assert.equal(externalCalls[0].settings.headers['X-Vertex-Project'],'test-project');
+  assert.equal(externalCalls[0].settings.headers['X-Vertex-Location'],'eu');
+  assert.equal(JSON.parse(storage['neverhoodpl-graphic-ai-v1']).model,'gemini-3.1-flash-image');
   assert.equal(external.disabled,false);
   assert.equal(external.textContent,'Test zewnętrzne API');
   storage['neverhoodpl-graphic-ai-v1']=JSON.stringify({provider:'replicate',apiKey:'test-token'});

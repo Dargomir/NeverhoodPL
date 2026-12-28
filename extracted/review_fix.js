@@ -1,8 +1,15 @@
 (() => {
   // Optional external test provider. It is intentionally opt-in and uses the
   // existing API-key field from Settings; no request is sent automatically.
-  let graphicConfig={provider:'vertex',apiKey:'',model:'imagen-3.0-capability',projectId:'',location:'europe-west4',serviceAccountJson:''};
+  let graphicConfig={provider:'vertex',apiKey:'',model:'gemini-3.1-flash-image',projectId:'',location:'eu',serviceAccountJson:''};
   try{graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')}}catch{}
+  function migrateVertexSettings(){
+    if(graphicConfig.provider!=='vertex')return;
+    graphicConfig.model='gemini-3.1-flash-image';
+    if(!['eu','us','global'].includes(graphicConfig.location))graphicConfig.location='eu';
+    try{localStorage.setItem('neverhoodpl-graphic-ai-v1',JSON.stringify(graphicConfig))}catch{}
+  }
+  migrateVertexSettings();
   function setupAiSettingsTabs(){
     const form=$('settingsForm'),grid=document.querySelector?.('.settings-grid');
     if(!form||!grid||$('aiSettingsTabs'))return;
@@ -13,23 +20,23 @@
     const textTab=make('settingsTextTab','Teksty'),audioTab=make('settingsAudioTab','Audio',true),graphicsTab=make('settingsGraphicsTab','Grafiki'),videoTab=make('settingsVideoTab','Wideo');
     tabs.append(textTab,audioTab,graphicsTab,videoTab);form.insertBefore(tabs,grid);
     const graphic=document.createElement('div');graphic.id='graphicAiSettings';graphic.className='settings-grid';graphic.hidden=true;
-    graphic.innerHTML='<div class="full"><label>Dostawca grafik</label><select id="graphicProvider"><option value="vertex">Google Cloud Vertex AI — Imagen 3 Editing</option><option value="replicate">Replicate FLUX Fill (płatny test)</option></select><small>To osobne API od tłumaczeń tekstu. Używane wyłącznie po kliknięciu testu grafiki.</small></div><div class="full"><label>Model</label><input id="graphicModel" value="imagen-3.0-capability" readonly></div><div class="full" id="vertexFields"><label>Google Cloud Project ID</label><input id="graphicProjectId" spellcheck="false" placeholder="np. neverhood-hd-123456"><label>Region</label><input id="graphicLocation" spellcheck="false" value="europe-west4"><label>Service account JSON</label><textarea id="graphicServiceAccount" rows="6" spellcheck="false" placeholder="Niepotrzebne przy logowaniu gcloud ADC"></textarea><small>Przy ADC pozostaw puste. Dane wpisane tutaj są zapisywane lokalnie w przeglądarce.</small></div><div class="full" id="replicateFields" hidden><label>Token Replicate</label><input id="graphicApiKey" type="password" autocomplete="off" placeholder="Wklej token Replicate"><small>Replicate FLUX Fill wymaga własnych kredytów.</small></div><div class="full"><p id="graphicSettingsMessage" class="note"></p><button type="button" id="checkGraphicSettings">Sprawdź połączenie</button></div>';
+    graphic.innerHTML='<div class="full"><label>Dostawca grafik</label><select id="graphicProvider"><option value="vertex">Google Cloud Vertex AI — Gemini 3.1 Flash Image (Nano Banana 2)</option><option value="replicate">Replicate FLUX Fill (płatny test)</option></select><small>To osobne API od tłumaczeń tekstu. Używane wyłącznie po kliknięciu testu grafiki.</small></div><div class="full"><label>Model</label><input id="graphicModel" value="gemini-3.1-flash-image" readonly></div><div class="full" id="vertexFields"><label>Google Cloud Project ID</label><input id="graphicProjectId" spellcheck="false" placeholder="np. neverhood-hd-123456"><label>Region</label><select id="graphicLocation"><option value="eu">Unia Europejska (eu)</option><option value="global">Global</option><option value="us">USA (us)</option></select><label>Service account JSON</label><textarea id="graphicServiceAccount" rows="6" spellcheck="false" placeholder="Niepotrzebne przy logowaniu gcloud ADC"></textarea><small>Przy ADC pozostaw puste. Dane wpisane tutaj są zapisywane lokalnie w przeglądarce.</small></div><div class="full" id="replicateFields" hidden><label>Token Replicate</label><input id="graphicApiKey" type="password" autocomplete="off" placeholder="Wklej token Replicate"><small>Replicate FLUX Fill wymaga własnych kredytów.</small></div><div class="full"><p id="graphicSettingsMessage" class="note"></p><button type="button" id="checkGraphicSettings">Sprawdź połączenie</button></div>';
     form.insertBefore(graphic,grid.nextSibling);
     const video=document.createElement('div');video.id='videoAiSettings';video.className='settings-grid';video.hidden=true;
     video.innerHTML='<div class="full"><p class="note">Ustawienia AI dla wideo zostaną dodane osobno. Na tym etapie nie są aktywne.</p></div>';
     form.insertBefore(video,graphic.nextSibling);
     const activate=(active)=>{for(const [b,on] of [[textTab,active==='text'],[audioTab,false],[graphicsTab,active==='graphics'],[videoTab,active==='video']])b.classList.toggle('active',on);grid.hidden=active!=='text';graphic.hidden=active!=='graphics';video.hidden=active!=='video'};
     textTab.onclick=()=>activate('text');graphicsTab.onclick=()=>activate('graphics');videoTab.onclick=()=>activate('video');activate('text');
-    $('graphicApiKey').value=graphicConfig.apiKey||'';$('graphicModel').value=graphicConfig.model||'imagen-3.0-capability';$('graphicProjectId').value=graphicConfig.projectId||'';$('graphicLocation').value=graphicConfig.location||'europe-west4';$('graphicServiceAccount').value=graphicConfig.serviceAccountJson||'';$('graphicProvider').value=graphicConfig.provider||'vertex';
-    const syncProvider=()=>{$('vertexFields').hidden=$('graphicProvider').value!=='vertex';$('replicateFields').hidden=$('graphicProvider').value!=='replicate';$('graphicModel').value=$('graphicProvider').value==='vertex'?'imagen-3.0-capability':'black-forest-labs/flux-fill-pro'};syncProvider();$('graphicProvider').onchange=syncProvider;
-    const saveGraphicSettings=()=>{graphicConfig={provider:$('graphicProvider').value,apiKey:$('graphicApiKey').value.trim(),model:$('graphicModel').value,projectId:$('graphicProjectId').value.trim(),location:$('graphicLocation').value.trim()||'europe-west4',serviceAccountJson:$('graphicServiceAccount').value.trim()};localStorage.setItem('neverhoodpl-graphic-ai-v1',JSON.stringify(graphicConfig));};
+    $('graphicApiKey').value=graphicConfig.apiKey||'';$('graphicModel').value=graphicConfig.model||'gemini-3.1-flash-image';$('graphicProjectId').value=graphicConfig.projectId||'';$('graphicLocation').value=graphicConfig.location||'eu';$('graphicServiceAccount').value=graphicConfig.serviceAccountJson||'';$('graphicProvider').value=graphicConfig.provider||'vertex';
+    const syncProvider=()=>{$('vertexFields').hidden=$('graphicProvider').value!=='vertex';$('replicateFields').hidden=$('graphicProvider').value!=='replicate';$('graphicModel').value=$('graphicProvider').value==='vertex'?'gemini-3.1-flash-image':'black-forest-labs/flux-fill-pro'};syncProvider();$('graphicProvider').onchange=syncProvider;
+    const saveGraphicSettings=()=>{graphicConfig={provider:$('graphicProvider').value,apiKey:$('graphicApiKey').value.trim(),model:$('graphicModel').value,projectId:$('graphicProjectId').value.trim(),location:$('graphicLocation').value.trim()||'eu',serviceAccountJson:$('graphicServiceAccount').value.trim()};localStorage.setItem('neverhoodpl-graphic-ai-v1',JSON.stringify(graphicConfig));};
     form.addEventListener('submit',()=>{saveGraphicSettings()});
     const dialog=$('settingsDialog');dialog.addEventListener('click',event=>{if(event.target===dialog){saveGraphicSettings();if(form.requestSubmit)form.requestSubmit();else dialog.close()}});
     $('checkGraphicSettings').onclick=async()=>{
       const button=$('checkGraphicSettings'),message=$('graphicSettingsMessage');button.disabled=true;message.textContent='Sprawdzam konfigurację…';
       try{
         const vertex=$('graphicProvider').value==='vertex',headers={'Content-Type':'application/json'};
-        if(vertex){if(!$('graphicProjectId').value.trim())throw Error('Podaj Google Cloud Project ID.');}
+        if(vertex){if(!$('graphicProjectId').value.trim())throw Error('Podaj Google Cloud Project ID.');headers['X-Vertex-Project']=$('graphicProjectId').value.trim();headers['X-Vertex-Location']=$('graphicLocation').value||'eu';}
         else{const token=$('graphicApiKey').value.trim();if(!token)throw Error('Wklej token Replicate przed sprawdzeniem.');headers['X-Replicate-Token']=token;}
         const response=await fetch(vertex?'/api/vertex-check':'/api/replicate-check',{method:'POST',headers,body:'{}'});
         let result;try{result=await response.json()}catch{throw Error('Serwer nie zwrócił JSON (HTTP '+response.status+'). Zrestartuj panel po aktualizacji.')}
@@ -417,9 +424,9 @@
     external4k.textContent='Trwa test API…';
     report('Przygotowanie testu zewnętrznego API…');
     try{
-      graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')};
+      graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')};migrateVertexSettings();
       const vertex=graphicConfig.provider==='vertex';
-      const provider=vertex?'Google Vertex AI / Imagen':'Replicate / FLUX Fill';
+      const provider=vertex?'Google Vertex AI / Nano Banana 2':'Replicate / FLUX Fill';
       if(vertex&&!graphicConfig.projectId)throw Error('Podaj Google Cloud Project ID w ustawieniach Grafik.');
       if(!vertex&&!graphicConfig.apiKey)throw Error('W ustawieniach Grafik zapisz token Replicate.');
       const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -427,7 +434,7 @@
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('Nie można przygotować PNG.');
       const endpoint=vertex?'/api/graphic-vertex':'/api/graphic-external';
       const headers={'Content-Type':'image/png'};
-      if(vertex){headers['X-Vertex-Project']=graphicConfig.projectId;headers['X-Vertex-Location']=graphicConfig.location||'europe-west4'}else headers['X-Replicate-Token']=graphicConfig.apiKey;
+      if(vertex){headers['X-Vertex-Project']=graphicConfig.projectId;headers['X-Vertex-Location']=graphicConfig.location||'eu'}else headers['X-Replicate-Token']=graphicConfig.apiKey;
       const stage=provider+': wysłano zadanie do lokalnego serwera. Oczekiwanie na wynik API i skalowanie 4K…';
       queueStages.set(id,stage);report(stage);
       const response=await fetch(endpoint+'?id='+encodeURIComponent(id)+'&prompt='+encodeURIComponent(description),{method:'POST',headers,body:blob});
