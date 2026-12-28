@@ -22,6 +22,7 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-SDL3
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-zlib
             mingw-w64-ucrt-x86_64-libjpeg-turbo
@@ -59,7 +60,10 @@ jobs:
           dist = pathlib.Path("dist")
           libraries = pathlib.Path("/ucrt64/bin")
           lookup = {p.name.lower(): p for p in libraries.glob("*.dll")}
-          pending = [dist / "scummvm.exe"]
+          # SDL2 compatibility shim loads SDL3 dynamically (not in PE import table).
+          sdl3 = lookup["sdl3.dll"]
+          shutil.copy2(sdl3, dist / sdl3.name)
+          pending = [dist / "scummvm.exe", dist / sdl3.name]
           seen = set()
           while pending:
               binary = pending.pop()
@@ -80,6 +84,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Smoke test standalone SDL runtime
+        shell: pwsh
+        run: |
+          @'
+          import ctypes, os, pathlib
+          dist = pathlib.Path("dist").resolve()
+          os.environ["SDL_VIDEODRIVER"] = "dummy"
+          os.environ["SDL_AUDIODRIVER"] = "dummy"
+          os.chdir(dist)
+          with os.add_dll_directory(str(dist)):
+              sdl = ctypes.CDLL(str(dist / "SDL2.dll"))
+              sdl.SDL_GetError.restype = ctypes.c_char_p
+              if sdl.SDL_Init(0x20 | 0x10) != 0:
+                  raise RuntimeError(sdl.SDL_GetError())
+              sdl.SDL_Quit()
+              print("Standalone SDL video/audio initialization succeeded")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Generate original synthetic PNG
         shell: pwsh
         run: |
@@ -90,3 +112,4 @@ jobs:
         with:
           name: Neverhood-HD-test-Windows-x64
           path: dist/
+
