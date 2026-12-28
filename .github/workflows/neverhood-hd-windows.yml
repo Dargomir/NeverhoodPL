@@ -39,7 +39,12 @@ jobs:
         run: |
           # UCRT64 installs ar/windres without the cross-compiler prefix.
           AR=/ucrt64/bin/ar RANLIB=/ucrt64/bin/ranlib WINDRES=/ucrt64/bin/windres STRIP=/ucrt64/bin/strip AS=/ucrt64/bin/as NM=/ucrt64/bin/nm ./configure --host=x86_64-w64-mingw32 --disable-all-engines --enable-engine=neverhood --disable-detection-full --disable-debug
-          make -j4
+          /ucrt64/bin/ar --version
+          /ucrt64/bin/windres --version
+          /ucrt64/bin/ranlib --version
+          # The configure script overrides environment values in its MinGW
+          # platform block. GNU make command-line assignments take precedence.
+          make -j4 AR="/ucrt64/bin/ar cr" RANLIB=/ucrt64/bin/ranlib WINDRES=/ucrt64/bin/windres STRIP=/ucrt64/bin/strip AS=/ucrt64/bin/as NM=/ucrt64/bin/nm
       - name: Package
         shell: msys2 {0}
         run: |
