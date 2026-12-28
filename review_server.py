@@ -554,6 +554,63 @@ def generate_graphic(root, ident, mode, raw, prompt):
         GRAPHIC_LOCK.release()
 
 
+def generate_replicate_outpaint(root, ident, raw, prompt, token):
+    """One explicit, opt-in FLUX Fill test through Replicate.
+
+    The source is sent as a data URL and the returned image is saved locally;
+    the game assets are never uploaded automatically or overwritten.
+    """
+    from PIL import Image, ImageDraw
+    if not isinstance(token, str) or not token.strip():
+        raise ApiError("Wklej token Replicate w ustawieniach AI.")
+    if len(raw) > MAX_GRAPHIC_BODY:
+        raise ApiError("Obraz jest za duży.")
+    ident = graphic_layout_id(ident)
+    with Image.open(io.BytesIO(raw)) as opened:
+        if opened.format != "PNG" or opened.width * opened.height > 8_000_000:
+            raise ApiError("Wymagany PNG do 8 megapikseli.")
+        source = opened.convert("RGB")
+    # Work at 1024x576 first; only the side bands are masked for FLUX Fill.
+    canvas_size = (1024, 576)
+    box = fit_box(source.size, canvas_size)
+    canvas = Image.new("RGB", canvas_size, (0, 0, 0))
+    canvas.paste(source.resize((box[2]-box[0], box[3]-box[1]), Image.Resampling.LANCZOS), box[:2])
+    mask = Image.new("L", canvas_size, 255)
+    ImageDraw.Draw(mask).rectangle(box, fill=0)
+    def data_url(image, fmt):
+        buf=io.BytesIO(); image.save(buf, fmt)
+        mime="image/png" if fmt=="PNG" else "image/jpeg"
+        return "data:"+mime+";base64,"+__import__("base64").b64encode(buf.getvalue()).decode("ascii")
+    payload={"input":{
+        "image":data_url(canvas,"PNG"), "mask":data_url(mask,"PNG"),
+        "prompt":(prompt or "Continue the existing clay surface and lighting only. No new objects, text, buttons, screens or repeated patterns."),
+        "output_format":"png", "output_quality":95}}
+    request=urllib.request.Request(
+        "https://api.replicate.com/v1/models/black-forest-labs/flux-fill-pro/predictions",
+        data=json.dumps(payload).encode("utf-8"), headers={"Authorization":"Bearer "+token.strip(),"Content-Type":"application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            prediction=json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail=exc.read(800).decode("utf-8","replace")
+        raise ApiError("Replicate: "+detail) from exc
+    prediction_url=prediction.get("urls",{}).get("get")
+    if not prediction_url: raise ApiError("Replicate nie zwróciło adresu zadania.")
+    for _ in range(180):
+        time.sleep(2)
+        req=urllib.request.Request(prediction_url,headers={"Authorization":"Bearer "+token.strip()})
+        with urllib.request.urlopen(req,timeout=60) as response: state=json.loads(response.read().decode("utf-8"))
+        if state.get("status")=="succeeded":
+            output=state.get("output")
+            url=output[0] if isinstance(output,list) else output
+            if not isinstance(url,str): raise ApiError("Replicate nie zwróciło obrazu.")
+            with urllib.request.urlopen(url,timeout=120) as response: result=response.read(MAX_GRAPHIC_BODY+1)
+            if len(result)>MAX_GRAPHIC_BODY: raise ApiError("Wynik Replicate jest za duży.")
+            return save_graphic_layout(root,ident,"wide",result,ai=True,detail=True)
+        if state.get("status") in ("failed","canceled"): raise ApiError("Replicate: "+str(state.get("error") or state.get("status")))
+    raise ApiError("Replicate nie zakończyło zadania w wyznaczonym czasie.")
+
+
 def clean_base_url(value: str) -> str:
     """Allow HTTPS endpoints or explicit HTTP loopback for local providers (e.g. Ollama)."""
     if not isinstance(value, str) or not value.strip():
@@ -918,7 +975,7 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 return self._json(400,{"error":str(exc)})
             except OSError:
                 return self._json(500,{"error":"Nie można przenieść wersji do kosza."})
-        if parts.path in ("/api/graphic-layout", "/api/graphic-ai"):
+        if parts.path in ("/api/graphic-layout", "/api/graphic-ai", "/api/graphic-external"):
             if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
                 return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})
             try:
@@ -929,6 +986,10 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 raw = self.rfile.read(length)
                 if len(raw) != length:
                     raise ApiError("Niekompletny PNG.")
+                if parts.path == "/api/graphic-external":
+                    token=self.headers.get("X-Replicate-Token","")
+                    result=generate_replicate_outpaint(ROOT,params.get("id",[""])[0],raw,params.get("prompt",[""])[0],token)
+                    return self._json(200,result)
                 if parts.path == "/api/graphic-ai":
                     result = generate_graphic(ROOT, params.get("id", [""])[0], params.get("mode", [""])[0], raw, params.get("prompt", [""])[0])
                     return self._json(200, result)

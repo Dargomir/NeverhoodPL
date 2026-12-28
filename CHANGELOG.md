@@ -163,3 +163,7 @@
 ## 0.3.17
 - Uporządkowano porównanie grafiki: etykieta oryginału wskazuje podstawowy podgląd, a wynik 4K ma osobną etykietę bezpośrednio nad wygenerowanym obrazem.
 
+## 0.3.32
+- Added opt-in Replicate FLUX Fill external outpainting test.
+- Added external API provider selection and safe local result storage; originals remain unchanged.
+

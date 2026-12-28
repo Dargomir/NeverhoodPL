@@ -1,4 +1,11 @@
 (() => {
+  // Optional external test provider. It is intentionally opt-in and uses the
+  // existing API-key field from Settings; no request is sent automatically.
+  const providerSelect=$('provider');
+  if(providerSelect && !Array.from(providerSelect.options||[]).some(o=>o.value==='replicate')){
+    const option=document.createElement('option');option.value='replicate';option.textContent='Replicate FLUX Fill (test)';providerSelect.append(option);
+  }
+  if(typeof presets!=='undefined')presets.replicate={label:'Replicate FLUX Fill (test)',apiType:'openai',baseUrl:'https://api.replicate.com/v1',model:'black-forest-labs/flux-fill-pro'};
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
   const graphicActions = $('graphicToolbar');
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
@@ -13,10 +20,12 @@
   wideMethod.value='wide_texture';
   element4k.textContent = 'Przeskaluj pod 4K';
   widescreen4k.textContent = 'Przeskaluj pod 4K 16:9';
+  const external4k=document.createElement('button'); external4k.type='button'; external4k.textContent='Test zewnętrzne API'; external4k.title='Jednorazowy test Replicate FLUX Fill; wymaga tokenu Replicate w ustawieniach.';
   element4k.title = 'Wymiary oryginalnego elementu × 4,5; przezroczystość zachowana';
   widescreen4k.title = '3840 × 2160: rozszerz wybraną metodą';
   graphicActions.insertBefore(element4k, $('uploadGraphic'));
   graphicActions.insertBefore(widescreen4k, $('uploadGraphic'));
+  graphicActions.insertBefore(external4k, $('uploadGraphic'));
   graphicActions.insertBefore(wideMethod, $('uploadGraphic'));
   $('uploadGraphic').textContent = 'Wgraj własną grafikę';
   const layoutInfo = document.createElement('div');
@@ -350,6 +359,19 @@
   }
   element4k.onclick = () => createLayout('element');
   widescreen4k.onclick = () => createLayout(wideKind(wideMethod.value));
+  external4k.onclick = async () => {
+    if(!selected || !sourceUsable || runningLayouts.size || queueRunning)return;
+    const token=(typeof config!=='undefined'&&config.provider==='replicate')?config.apiKey:'';
+    if(!token){layoutInfo.textContent='W Ustawieniach AI wybierz Replicate FLUX Fill i wklej token API.';return;}
+    const item=selected,image=$('graphicImage');setLayoutButtons(false);layoutProgress.hidden=false;layoutProgress.removeAttribute('value');layoutInfo.textContent='Replicate FLUX Fill: wysyłanie testu…';
+    try{
+      const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      const response=await fetch('/api/graphic-external?id='+encodeURIComponent(item.id)+'&prompt='+encodeURIComponent(prompt.value||''),{method:'POST',headers:{'Content-Type':'image/png','X-Replicate-Token':token},body:blob});
+      const result=await response.json();if(!response.ok)throw Error(result.error||'Nie udało się wykonać testu Replicate.');
+      updateEdit(item.id,{hd_queue_last_file:result.file,hd_queue_state:'done'});layoutInfo.textContent='Wynik Replicate zapisany. Oryginał pozostał bez zmian.';await showLayouts(item.id,result.file);
+    }catch(error){layoutInfo.textContent=error.message||'Błąd Replicate.'}finally{layoutProgress.hidden=true;setLayoutButtons(!image.hidden&&image.complete)}
+  };
   retry4k.onclick = () => {if(versions4k.value){const kind=kindOfVersion(versions4k.value)==='element'?'element':wideKind(wideMethod.value);if(mode==='graphics_queue'&&queueRunning)enqueue(current(selected),kind);else createLayout(kind);}};
   graphicUpload.onchange = async () => {
     const file=graphicUpload.files?.[0],item=selected;
