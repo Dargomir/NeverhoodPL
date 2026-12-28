@@ -135,5 +135,44 @@ class ProviderTests(unittest.TestCase):
             with Image.open(root/result['file']) as image:
                 self.assertEqual(image.size,(36,18)); self.assertEqual(image.getpixel((0,0))[3],120)
 
+    def test_two_stage_panorama(self):
+        from PIL import Image
+        source=Image.new('RGB',(640,480),(50,100,150))
+        calls=[]
+        def fake_inpaint(canvas,prompt,*,refine=False):
+            calls.append(('inpaint',canvas.size,refine))
+            self.assertEqual(canvas.getpixel((0,canvas.height//2))[3],0)
+            self.assertEqual(canvas.getpixel((canvas.width//2,canvas.height//2))[3],255)
+            self.assertEqual(canvas.getpixel((canvas.width//2,canvas.height//2))[:3],(50,100,150))
+            return Image.new('RGB',canvas.size,(200,30,40) if refine else (100,30,40))
+        def fake_upscale(exe,image,size,rgba=False):
+            calls.append(('upscale',size))
+            return image.convert('RGBA' if rgba else 'RGB').resize(size,Image.Resampling.NEAREST)
+        stages=[]
+        with patch.object(s,'run_inpaint',side_effect=fake_inpaint),patch.object(s,'upscale_esrgan',side_effect=fake_upscale):
+            result=s.generate_detail_panorama(source,Path('mock'), 'test', stages.append)
+        self.assertEqual(calls, [('inpaint',(1024,576),False),('upscale',(2880,2160)),
+                                ('upscale',(1536,864)),('inpaint',(1536,864),True),('upscale',(3840,2160))])
+        self.assertEqual(len(stages),4)
+        self.assertEqual(result.size,(3840,2160))
+        self.assertEqual(result.getpixel((1920,1080)),(50,100,150))
+        self.assertEqual(result.getpixel((0,1080)),(200,30,40))
+        self.assertEqual(result.getpixel((3839,1080)),(200,30,40))
+        graph=s.outpaint_workflow('example.png',1536,864,'test',7,refine=True)
+        self.assertLess(graph['7']['inputs']['denoise'],0.5)
+        self.assertIn('Preserve the established structure',graph['4']['inputs']['text'])
+        self.assertEqual(s.fit_box((640,480),(3840,2160)),(480,0,3360,2160))
+        with tempfile.TemporaryDirectory() as directory:
+            data=io.BytesIO(); result.save(data,'PNG')
+            saved=s.save_graphic_layout(Path(directory),'TEST','wide',data.getvalue(),ai=True,detail=True)
+            self.assertIn('_wide_ai_detail_',saved['file'])
+
+    def test_two_stage_already_wide(self):
+        from PIL import Image
+        with patch.object(s,'run_inpaint') as inpaint, patch.object(s,'upscale_esrgan',return_value='upscaled') as upscale:
+            self.assertEqual(s.generate_detail_panorama(Image.new('RGB',(640,360)),Path('mock'),'test',lambda _:None),'upscaled')
+            inpaint.assert_not_called()
+            upscale.assert_called_once()
+
 
 if __name__ == '__main__':unittest.main()

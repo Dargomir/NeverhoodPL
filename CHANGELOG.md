@@ -1,5 +1,10 @@
 # Changelog Neverhood PL
 
+## 0.3.26
+- Domyślna metoda 16:9 dwuetapowa: globalna kompozycja, skalowanie AI, pełnokadrowy przebieg z maską krawędzi w 1536 × 864 i przywrócenie oryginalnego środka w 4K.
+- Zachowano metodę szybką do porównania; kolejka zapisuje metodę każdej pozycji, a wersje wyników mają rozróżnialne etykiety.
+- Panel informuje o aktualnym etapie przetwarzania.
+
 ## 0.3.25
 - Osobne powiększenie oryginału i wyniku 4K, z zachowaniem wybranej pozycji i przełącznikiem 100%.
 - Zapisywana kolejka 16:9 z oznaczeniami na liście, uruchamiana ręcznie, bez automatycznego zatwierdzania.

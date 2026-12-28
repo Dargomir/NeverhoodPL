@@ -39,6 +39,7 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   check.checked=true;check.onchange();
   assert.equal(run('edit.graphic.hd_queue'),true);
   assert.equal(run('edit.graphic.hd_queue_state'),'queued');
+  assert.equal(run('edit.graphic.hd_queue_method'),'wide_detail');
   assert(els.get('list').children[0].textContent.includes('16:9 w kolejce'));
   assert(start.textContent.includes('(1)')); // same ID in both graphics tabs
   assert(Object.values(storage).some(v=>v.includes('"hd_queue":true')));

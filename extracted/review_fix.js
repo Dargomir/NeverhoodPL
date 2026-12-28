@@ -3,12 +3,19 @@
   const graphicActions = $('uploadGraphic').parentNode;
   const element4k = document.createElement('button');
   const widescreen4k = document.createElement('button');
+  const wideMethod = document.createElement('select');
+  wideMethod.setAttribute('aria-label','Metoda rozszerzania 16:9');
+  for (const [value,label] of [['wide_detail','Dwuetapowy (jakość)'],['wide','Szybki (1 etap)']]) {
+    const option=document.createElement('option'); option.value=value; option.textContent=label; wideMethod.append(option);
+  }
+  wideMethod.value='wide_detail';
   element4k.textContent = 'Przeskaluj pod 4K';
   widescreen4k.textContent = 'Przeskaluj pod 4K 16:9';
   element4k.title = 'Wymiary oryginalnego elementu × 4,5; przezroczystość zachowana';
   widescreen4k.title = '3840 × 2160: AI outpainting + Real-ESRGAN';
   graphicActions.insertBefore(element4k, $('uploadGraphic'));
   graphicActions.insertBefore(widescreen4k, $('uploadGraphic'));
+  graphicActions.insertBefore(wideMethod, $('uploadGraphic'));
   $('uploadGraphic').textContent = 'Wgraj własną grafikę';
   const layoutInfo = document.createElement('div');
   layoutInfo.className = 'note';
@@ -105,14 +112,20 @@
     const item = selected && mode.startsWith('graphics') ? current(selected) : null;
     queueCheck.checked = !!item?.hd_queue;
     queueCheck.disabled = !item || queueActive === item.id;
+    wideMethod.disabled = !item || queueActive === item.id || runningLayouts.has(item.id);
     queueStart.disabled = queueRunning || runningLayouts.size > 0 || !pendingQueue().length;
     queueStart.textContent = queueRunning ? 'Kolejka pracuje…' : `Uruchom kolejkę 16:9 (${pendingQueue().length})`;
     queueInfo.textContent = queueMessage || `Oczekujące: ${pendingQueue().length}`;
   }
   queueCheck.onchange = () => {
     if (!selected || !mode.startsWith('graphics') || queueActive === selected.id) return;
-    updateEdit(selected.id, {hd_queue:queueCheck.checked, hd_queue_state:queueCheck.checked?'queued':'', hd_queue_prompt:queueCheck.checked?prompt.value:''});
+    updateEdit(selected.id, {hd_queue:queueCheck.checked, hd_queue_state:queueCheck.checked?'queued':'', hd_queue_prompt:queueCheck.checked?prompt.value:'', hd_queue_method:wideMethod.value});
     rebuild(); syncQueue();
+  };
+  wideMethod.onchange = () => {
+    if (selected && mode.startsWith('graphics') && queueActive !== selected.id && !runningLayouts.has(selected.id)) {
+      updateEdit(selected.id,{hd_queue_method:wideMethod.value}); rebuild();
+    }
   };
   prompt.addEventListener('change', () => {
     if (selected && current(selected).hd_queue && queueActive !== selected.id) updateEdit(selected.id,{hd_queue_prompt:prompt.value});
@@ -132,9 +145,22 @@
     ctx.drawImage(image,0,0);
     const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
     if (!blob) throw Error('Nie udało się utworzyć PNG.');
-    const response = await fetch('/api/graphic-ai?id='+encodeURIComponent(id)+'&mode='+kind+'&prompt='+encodeURIComponent(description||''),{method:'POST',headers:{'Content-Type':'image/png'},body:blob});
-    const result = await response.json(); if (!response.ok) throw Error(result.error||'Nie udało się zapisać obrazu.');
-    return result;
+    let active=true;
+    const poll=async()=>{
+      try {
+        const response=await fetch('/api/graphic-progress?id='+encodeURIComponent(id),{cache:'no-store'});
+        const data=await response.json();
+        if(active && response.ok && data.stage && selected?.id===id && mode.startsWith('graphics')) {
+          layoutInfo.textContent=data.stage; layoutProgress.hidden=false; layoutProgress.removeAttribute('value');
+        }
+      } catch {}
+    };
+    const timer=setInterval(poll,1500);
+    try {
+      const response = await fetch('/api/graphic-ai?id='+encodeURIComponent(id)+'&mode='+kind+'&prompt='+encodeURIComponent(description||''),{method:'POST',headers:{'Content-Type':'image/png'},body:blob});
+      const result = await response.json(); if (!response.ok) throw Error(result.error||'Nie udało się zapisać obrazu.');
+      return result;
+    } finally {active=false;clearInterval(timer);}
   }
   queueStart.onclick = async () => {
     if (queueRunning || runningLayouts.size) return;
@@ -146,12 +172,12 @@
         updateEdit(item.id,{hd_queue_state:'running'}); rebuild(); syncQueue();
         try {
           const image=await loadQueueImage(item);
-          const result=await submitGraphic('wide',item.id,image,item.hd_queue_prompt);
+          const result=await submitGraphic(item.hd_queue_method==='wide'?'wide':'wide_detail',item.id,image,item.hd_queue_prompt);
           updateEdit(item.id,{hd_queue:false,hd_queue_state:'done'}); finished++;
           if (selected?.id===item.id && mode.startsWith('graphics')) {layoutInfo.textContent=`Kolejka: zapisano ${result.width} × ${result.height} px.`; await showLayouts(item.id);}
         } catch(error) {
           updateEdit(item.id,{hd_queue:true,hd_queue_state:'error'}); queueMessage=`Zatrzymano na ${item.id}: ${error.message}`; break;
-        } finally { runningLayouts.delete(item.id); queueActive=null; rebuild(); syncQueue(); }
+        } finally { runningLayouts.delete(item.id); queueActive=null; if(selected?.id===item.id){layoutProgress.hidden=true;layoutProgress.value=0;} rebuild(); syncQueue(); }
       }
       if (!queueMessage.startsWith('Zatrzymano')) queueMessage=`Kolejka zakończona: ${finished}/${batch.length}.`;
     } finally { queueRunning=false; queueActive=null; syncQueue(); if(mode.startsWith('graphics')) setLayoutButtons(!originalImage.hidden && originalImage.complete); }
@@ -174,7 +200,7 @@
         link.textContent = 'Otwórz PNG';
         link.title = file;
         const option = document.createElement('option'); option.value = file;
-        option.textContent = `Wersja ${result.files.length - versions4k.options.length} · ${file.includes('_ai_') ? 'AI' : 'skalowanie geometryczne'} · ${file.includes('_wide_') ? '16:9' : 'element'}`;
+        option.textContent = `Wersja ${result.files.length - versions4k.options.length} · ${file.includes('_ai_') ? 'AI' : 'skalowanie geometryczne'} · ${file.includes('_wide_ai_detail_') ? '16:9 dwuetapowy' : file.includes('_wide_') ? '16:9 szybki' : 'element'}`;
         versions4k.append(option);
       }
       if (result.files?.length) {
@@ -195,18 +221,18 @@
     if (image.hidden || !image.complete || !image.naturalWidth || runningLayouts.size || queueRunning) return;
     const sourceWidth = image.naturalWidth;
     const sourceHeight = image.naturalHeight;
-    const width = kind === 'wide' ? 3840 : Math.max(1, Math.round(sourceWidth * 4.5));
-    const height = kind === 'wide' ? 2160 : Math.max(1, Math.round(sourceHeight * 4.5));
+    const width = kind !== 'element' ? 3840 : Math.max(1, Math.round(sourceWidth * 4.5));
+    const height = kind !== 'element' ? 2160 : Math.max(1, Math.round(sourceHeight * 4.5));
     if (width > 8192 || height > 8192 || width * height > 40000000) {
       layoutInfo.textContent = 'Za duży wynik PNG. Wybierz mniejszy obraz.'; return;
     }
     runningLayouts.add(id); setLayoutButtons(false);
     syncQueue();
     layoutProgress.hidden = false; layoutProgress.removeAttribute('value');
-    layoutInfo.textContent = kind === 'wide' ? 'ComfyUI: generowanie krawędzi, następnie Real-ESRGAN…' : 'Real-ESRGAN: skalowanie AI…';
+    layoutInfo.textContent = kind === 'wide_detail' ? 'Dwuetapowy: przygotowanie kompozycji panoramicznej...' : kind === 'wide' ? 'ComfyUI: generowanie krawędzi, następnie Real-ESRGAN…' : 'Real-ESRGAN: skalowanie AI…';
     try {
-      const result = await submitGraphic(kind,id,image,kind==='wide'?prompt.value:'');
-      if (kind==='wide') {updateEdit(id,{hd_queue:false,hd_queue_state:'done'}); rebuild();}
+      const result = await submitGraphic(kind,id,image,kind!=='element'?prompt.value:'');
+      if (kind!=='element') {updateEdit(id,{hd_queue:false,hd_queue_state:'done',hd_queue_method:kind}); rebuild();}
       if (selected?.id === id && mode.startsWith('graphics')) {
         layoutPreview.src = result.file + '?preview=' + Date.now();
         layoutPreview.hidden = false;
@@ -218,11 +244,11 @@
     } finally {
       runningLayouts.delete(id);
       syncQueue();
-      if (selected?.id === id && mode.startsWith('graphics')) {layoutProgress.hidden = true; layoutProgress.value = 0; setLayoutButtons(!image.hidden && image.complete);}
+      if (mode.startsWith('graphics')) {if(selected?.id===id){layoutProgress.hidden = true; layoutProgress.value = 0;} setLayoutButtons(!image.hidden && image.complete);}
     }
   }
   element4k.onclick = () => createLayout('element');
-  widescreen4k.onclick = () => createLayout('wide');
+  widescreen4k.onclick = () => createLayout(wideMethod.value==='wide'?'wide':'wide_detail');
   setLayoutButtons(false);
   const updateProgress = () => {
     const items = d[mode].map(current);
@@ -253,6 +279,7 @@
     originalOpen(item);
     if (!mode.startsWith('graphics')) return;
     const value = current(item);
+    wideMethod.value = value.hd_queue_method==='wide'?'wide':'wide_detail';
     prompt.value = value.hd_queue_prompt || '';
     syncQueue();
     originalLabel.textContent = 'Oryginał' + (value.width && value.height ? ` (${value.width} × ${value.height} px)` : '');
@@ -264,7 +291,7 @@
     layoutPreview.hidden = true; layoutPreview.removeAttribute('src');
     resultZoom.disabled = true;
     layoutProgress.hidden = true; layoutProgress.value = 0;
-    layoutInfo.textContent = runningLayouts.has(value.id) ? 'Trwa generowanie AI…' : '4K: Real-ESRGAN. 16:9: lokalny ComfyUI + Real-ESRGAN. Oryginał pozostaje bez zmian.';
+    layoutInfo.textContent = runningLayouts.has(value.id) ? 'Trwa generowanie AI…' : '4K: Real-ESRGAN. 16:9: ComfyUI + Real-ESRGAN; wybierz metodę szybką lub dwuetapową. Oryginał pozostaje bez zmian.';
     if (runningLayouts.has(value.id)) { layoutProgress.hidden=false; layoutProgress.removeAttribute('value'); }
     showLayouts(value.id);
     const image = $('graphicImage');

@@ -51,7 +51,7 @@ def graphic_layout_id(value):
     return value
 
 
-def save_graphic_layout(root, ident, mode, raw, *, ai=False):
+def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False):
     ident = graphic_layout_id(ident)
     if mode not in ("element", "wide"):
         raise ApiError("Niepoprawny tryb grafiki.")
@@ -64,7 +64,7 @@ def save_graphic_layout(root, ident, mode, raw, *, ai=False):
         raise ApiError("Tryb panoramiczny wymaga 3840 × 2160.")
     target = root / "graphics_4k"
     target.mkdir(exist_ok=True)
-    name = f"{ident}_{mode}_{'ai_' if ai else ''}{uuid.uuid4().hex[:12]}.png"
+    name = f"{ident}_{mode}_{'ai_' if ai else ''}{'detail_' if detail else ''}{uuid.uuid4().hex[:12]}.png"
     with (target / name).open("xb") as output:
         output.write(raw)
     return {"file": f"graphics_4k/{name}", "width": width, "height": height}
@@ -72,6 +72,7 @@ def save_graphic_layout(root, ident, mode, raw, *, ai=False):
 
 # Generic local image processing. No remote image service is used.
 GRAPHIC_LOCK = threading.Lock()
+GRAPHIC_PROGRESS = {}
 COMFY_URL = "http://127.0.0.1:8188"
 OUTPAINT_MODEL = "512-inpainting-ema.safetensors"
 COMFY_PROCESS = None
@@ -214,42 +215,36 @@ def prepare_outpaint_canvas(source):
     return canvas
 
 
-def outpaint_workflow(filename, width, height, prompt, seed):
+def outpaint_workflow(filename, width, height, prompt, seed, *, refine=False):
     def node(kind, **inputs):
         return {"class_type": kind, "inputs": inputs}
     return {
         "1": node("CheckpointLoaderSimple", ckpt_name=OUTPAINT_MODEL),
         "2": node("LoadImage", image=filename),
-        "4": node("CLIPTextEncode", clip=["1", 1], text=("Seamless natural continuation of the existing image across the frame edges; same surface texture, materials, lighting, depth and perspective. No new frame or border. " + prompt)),
+        "4": node("CLIPTextEncode", clip=["1", 1], text=("Seamless natural continuation of the existing image across the frame edges; same surface texture, materials, lighting, depth and perspective. No new frame or border. " + ("Refine fine texture and match the existing composition and pattern. Preserve the established structure; do not introduce new objects, symbols or controls. " if refine else "") + prompt)),
         "5": node("CLIPTextEncode", clip=["1", 1], text="plain colored sidebars, flat blank strips, frame edges, separate background, visible seams, duplicated objects, text, logos, distortion"),
         "6": node("InpaintModelConditioning", pixels=["2", 0], mask=["2", 1], vae=["1", 2], positive=["4",0], negative=["5",0], noise_mask=True),
         "7": node("KSampler", model=["1", 0], positive=["6", 0], negative=["6", 1], latent_image=["6", 2],
-                  seed=seed, steps=30, cfg=6.0, sampler_name="euler", scheduler="normal", denoise=0.76),
+                  seed=seed, steps=24 if refine else 30, cfg=5.0 if refine else 6.0, sampler_name="euler", scheduler="normal", denoise=0.32 if refine else 0.76),
         "8": node("VAEDecode", samples=["7", 0], vae=["1", 2]),
         "9": node("SaveImage", images=["8", 0], filename_prefix="local_outpaint"),
     }
 
 
-def outpaint_image(image, prompt):
+def run_inpaint(canvas, prompt, *, refine=False):
     from PIL import Image
     ensure_comfy()
     models = json.loads(comfy_request("/object_info/CheckpointLoaderSimple", limit=MAX_RESPONSE))
     choices = models["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0]
     if OUTPAINT_MODEL not in choices:
         raise ApiError("Brak 512-inpainting-ema.safetensors w ComfyUI/models/checkpoints.")
-    fit = min(1024 / image.width, 576 / image.height)
-    w = max(1, min(1024, round(image.width * fit)))
-    h = max(1, min(576, round(image.height * fit)))
-    source = image.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
-    if (w, h) == (1024, 576):
-        return source
-    buf = io.BytesIO(); prepare_outpaint_canvas(source).save(buf, "PNG")
+    buf = io.BytesIO(); canvas.save(buf, "PNG")
     name = f"outpaint_{uuid.uuid4().hex}.png"
     boundary = uuid.uuid4().hex
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\n'
             'Content-Type: image/png\r\n\r\n').encode() + buf.getvalue() + f"\r\n--{boundary}--\r\n".encode()
     upload = json.loads(comfy_request("/upload/image", body, f"multipart/form-data; boundary={boundary}"))
-    workflow = outpaint_workflow(upload["name"], w, h, prompt, uuid.uuid4().int % (2**53))
+    workflow = outpaint_workflow(upload["name"], canvas.width, canvas.height, prompt, uuid.uuid4().int % (2**53), refine=refine)
     queued = json.loads(comfy_request("/prompt", json.dumps({"prompt": workflow}).encode()))
     job = queued.get("prompt_id")
     if not job:
@@ -265,19 +260,8 @@ def outpaint_image(image, prompt):
                 data = comfy_request("/view?" + urllib.parse.urlencode({k: files[0][k] for k in ("filename", "subfolder", "type") if k in files[0]}))
                 with Image.open(io.BytesIO(data)) as decoded:
                     result_image = decoded.convert("RGB")
-                if result_image.size != (1024, 576):
+                if result_image.size != canvas.size:
                     raise ApiError("ComfyUI zwrocilo nieoczekiwany rozmiar.")
-                # Restore the original central area; allow blending only at its edges.
-                mask = Image.new("L", (w, h), 255)
-                feather = min(12, w//4, h//4)
-                if feather:
-                    for i in range(feather):
-                        alpha = round(255 * i / feather)
-                        if w < 1024:
-                            mask.paste(alpha, (i, 0, i+1, h)); mask.paste(alpha, (w-i-1, 0, w-i, h))
-                        if h < 576:
-                            mask.paste(alpha, (0, i, w, i+1)); mask.paste(alpha, (0, h-i-1, w, h-i))
-                result_image.paste(source, ((1024-w)//2, (576-h)//2), mask)
                 if COMFY_PROCESS is not None and COMFY_PROCESS.poll() is None:
                     try:
                         comfy_request("/free", b'{"unload_models":true,"free_memory":true}')
@@ -288,13 +272,104 @@ def outpaint_image(image, prompt):
     raise ApiError("Przekroczono czas generowania ComfyUI.")
 
 
+def fit_box(source_size, target_size):
+    tw, th = target_size
+    sw, sh = source_size
+    scale = min(tw/sw, th/sh)
+    w, h = max(1, min(tw, round(sw*scale))), max(1, min(th, round(sh*scale)))
+    x, y = (tw-w)//2, (th-h)//2
+    return x, y, x+w, y+h
+
+
+def protected_mask(size, box, feather=12):
+    """White protects the center, black allows editing; feather only expanded edges."""
+    from PIL import Image, ImageChops
+    x, y, r, b = box
+    w, h = r-x, b-y
+    matte = Image.new("L", size, 0)
+    center = Image.new("L", (w,h), 255)
+    feather = min(feather, w//4, h//4)
+    if feather:
+        horizontal, vertical = Image.new("L",(w,h),255), Image.new("L",(w,h),255)
+        for i in range(feather):
+            alpha = round(255*i/feather)
+            if x: horizontal.paste(alpha,(i,0,i+1,h))
+            if r < size[0]: horizontal.paste(alpha,(w-i-1,0,w-i,h))
+            if y: vertical.paste(alpha,(0,i,w,i+1))
+            if b < size[1]: vertical.paste(alpha,(0,h-i-1,w,h-i))
+        center = ImageChops.darker(horizontal,vertical)
+    matte.paste(center,(x,y))
+    return matte
+
+
+def restore_center(panorama, source, box, feather=12):
+    from PIL import Image
+    x,y,r,b = box
+    source = source.convert("RGB").resize((r-x,b-y), Image.Resampling.LANCZOS)
+    panorama.paste(source,(x,y),protected_mask(panorama.size,box,feather).crop(box))
+    return panorama
+
+
+def outpaint_image(image, prompt):
+    from PIL import Image
+    size = (1024,576)
+    box = fit_box(image.size,size)
+    w,h = box[2]-box[0],box[3]-box[1]
+    source = image.convert("RGB").resize((w,h),Image.Resampling.LANCZOS)
+    if (w,h) == size:
+        return source
+    result = run_inpaint(prepare_outpaint_canvas(source),prompt)
+    return restore_center(result,source,box)
+
+
+def upscale_esrgan(exe, image, size, rgba=False):
+    from PIL import Image
+    with tempfile.TemporaryDirectory(prefix="local-upscale-") as temp:
+        src, dst = Path(temp)/"input.png", Path(temp)/"output.png"
+        image.save(src)
+        proc = subprocess.run([str(exe), "-i", str(src), "-o", str(dst), "-n", "realesrgan-x4plus", "-s", "4"],
+                              cwd=exe.parent, capture_output=True, timeout=900)
+        if proc.returncode or not dst.is_file():
+            raise ApiError("Real-ESRGAN nie ukonczyl pracy. Sprawdz sterowniki GPU i modele.")
+        with Image.open(dst) as output:
+            return output.convert("RGBA" if rgba else "RGB").resize(size, Image.Resampling.LANCZOS)
+
+
+def generate_detail_panorama(source, exe, prompt, progress):
+    """Full-frame composition, then full-frame masked refinement at higher resolution."""
+    from PIL import Image
+    target = (3840,2160)
+    box = fit_box(source.size,target)
+    center_size = (box[2]-box[0],box[3]-box[1])
+    if center_size == target:
+        progress("Real-ESRGAN: obraz ma już proporcje 16:9")
+        return upscale_esrgan(exe,source,target)
+    progress("1/4 – ComfyUI: kompozycja panoramiczna 1024 × 576")
+    draft = outpaint_image(source,prompt)
+    progress("2/4 – Real-ESRGAN: skalowanie oryginału i panoramy")
+    center = upscale_esrgan(exe,source,center_size)
+    refine_size = (1536,864)
+    refine_box = fit_box(source.size,refine_size)
+    prepared = upscale_esrgan(exe,draft,refine_size)
+    restore_center(prepared,center,refine_box,feather=18)
+    # The whole panoramic frame remains visible to the model. Only the
+    # generated regions and a narrow transition band are editable.
+    prepared.putalpha(protected_mask(refine_size,refine_box,feather=24))
+    progress("3/4 – ComfyUI: dopracowanie boków 1536 × 864")
+    refined = run_inpaint(prepared,prompt,refine=True)
+    progress("4/4 – Real-ESRGAN: wynik 4K i przywrócenie środka")
+    # Resize at 4K with AI, then restore independently upscaled center.
+    final = upscale_esrgan(exe,refined,target)
+    return restore_center(final,center,box,feather=24)
+
+
 def generate_graphic(root, ident, mode, raw, prompt):
     try:
         from PIL import Image
     except ImportError as exc:
         raise ApiError("Brak Pillow. Uruchom: py -3 -m pip install Pillow") from exc
     ident = graphic_layout_id(ident)
-    if mode not in ("element", "wide") or len(prompt) > 2000:
+    if mode not in ("element", "wide", "wide_detail") or len(prompt) > 2000:
         raise ApiError("Niepoprawny tryb lub prompt.")
     exe = root.parent / "tools" / "Real-ESRGAN" / "realesrgan-ncnn-vulkan.exe"
     if not exe.is_file():
@@ -303,27 +378,31 @@ def generate_graphic(root, ident, mode, raw, prompt):
         if opened.format != "PNG" or opened.width * opened.height > 8_000_000:
             raise ApiError("Wymagany PNG do 8 megapikseli.")
         source = opened.convert("RGBA")
-    size = (3840, 2160) if mode == "wide" else tuple(max(1, round(x*4.5)) for x in source.size)
+    size = (3840, 2160) if mode != "element" else tuple(max(1, round(x*4.5)) for x in source.size)
     if max(size) > 8192 or size[0] * size[1] > 40_000_000:
         raise ApiError("Wynik jest za duzy.")
     if not GRAPHIC_LOCK.acquire(blocking=False):
         raise ApiError("Trwa inne generowanie. Sprobuj po jego zakonczeniu.")
+    def progress(label):
+        GRAPHIC_PROGRESS[ident] = label
     try:
-        prepared = outpaint_image(source, prompt or "Extend the scene naturally, matching its lighting, materials and perspective.") if mode == "wide" else source
-        with tempfile.TemporaryDirectory(prefix="local-upscale-") as temp:
-            src, dst = Path(temp)/"input.png", Path(temp)/"output.png"
-            prepared.save(src)
-            proc = subprocess.run([str(exe), "-i", str(src), "-o", str(dst), "-n", "realesrgan-x4plus", "-s", "4"],
-                                  cwd=exe.parent, capture_output=True, timeout=900)
-            if proc.returncode or not dst.is_file():
-                raise ApiError("Real-ESRGAN nie ukonczyl pracy. Sprawdz sterowniki GPU i modele.")
-            with Image.open(dst) as output:
-                final = output.convert("RGBA" if mode == "element" else "RGB").resize(size, Image.Resampling.LANCZOS)
+        description = prompt or "Extend the scene naturally, matching its lighting, materials and perspective."
+        if mode == "wide_detail":
+            final = generate_detail_panorama(source,exe,description,progress)
+        else:
+            if mode == "wide":
+                progress("ComfyUI: generowanie kompozycji panoramicznej")
+                prepared = outpaint_image(source,description)
+            else:
+                prepared = source
+            progress("Real-ESRGAN: skalowanie AI")
+            final = upscale_esrgan(exe,prepared,size,rgba=mode=="element")
             if mode == "element":
                 final.putalpha(source.getchannel("A").resize(size, Image.Resampling.LANCZOS))
-            buf = io.BytesIO(); final.save(buf, "PNG")
-        return save_graphic_layout(root, ident, mode, buf.getvalue(), ai=True)
+        buf = io.BytesIO(); final.save(buf, "PNG")
+        return save_graphic_layout(root, ident, "element" if mode=="element" else "wide", buf.getvalue(), ai=True, detail=mode=="wide_detail")
     finally:
+        GRAPHIC_PROGRESS.pop(ident,None)
         GRAPHIC_LOCK.release()
 
 
@@ -482,6 +561,12 @@ class ReviewHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/health":
             return self._json(200, {"ok": True, "version": VERSION})
         parts = urllib.parse.urlsplit(self.path)
+        if parts.path == "/api/graphic-progress":
+            try:
+                ident = graphic_layout_id(urllib.parse.parse_qs(parts.query).get("id", [""])[0])
+                return self._json(200, {"stage": GRAPHIC_PROGRESS.get(ident,"")})
+            except ApiError as exc:
+                return self._json(400, {"error": str(exc)})
         if parts.path == "/api/graphic-layout":
             try:
                 ident = graphic_layout_id(urllib.parse.parse_qs(parts.query).get("id", [""])[0])
