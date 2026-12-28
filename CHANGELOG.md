@@ -221,3 +221,8 @@
 - PC/API actions now act as method toggles; execution happens via “Wykonaj teraz” or the queue.
 - Added drag-and-drop ordering for queued graphics.
 
+## 0.3.44
+- Added per-item and bulk queue checkboxes, select-all, method/output controls and Q shortcut.
+- Completed and approved items are hidden from the queue by default.
+- Restored external two-stage queue option (outpainting + 4K).
+
