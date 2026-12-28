@@ -1,7 +1,7 @@
 {
-  "version": "0.3.40",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/bf1c7009db9ca6b371e02d024ccb8e36e732741a/releases/NeverhoodPL-0.3.40-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/f50cd86a7eb0ca86821d952981c768b93f92d2c8",
-  "sha256": "1ce463ddbfb29facae11988834c379626c1ab690ceddcae997babb40a474149b",
-  "notes": "Correct archive paths and verify core panel files. Remember graphic prompt."
+  "version": "0.3.41",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/6c77ca18bfe788cd27ec63a1afa588845bf78158/releases/NeverhoodPL-0.3.41-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/496b1775ff682baa5c0b2660d205c789ef02fdf2",
+  "sha256": "e1725b39eefd25383301679c6f0379aed8697ba23f3d4020159f37f45fba0cf3",
+  "notes": "Migrate retired Imagen endpoint to Gemini 3.1 Flash Image (EU)."
 }
