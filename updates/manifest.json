@@ -1,7 +1,7 @@
 {
-  "version": "0.3.58",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/66bd66bf9c77c7d96d2cc1713d4526c65d9b6ffc/releases/NeverhoodPL-0.3.58-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/403c9557a6449a1d2fb982e49bf35cad33b24dd8",
-  "sha256": "2e3aed3fd27276874371b1ded1de70bf0ac0f1bb57b09daa71055143d762d1ec",
-  "notes": "Accepted categories are green and checked regardless of former queue method."
+  "version": "0.3.59",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/f77cdaa4aec03899dc8a1d1f59b39d33db69da4b/releases/NeverhoodPL-0.3.59-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/560c4255d62c2682a36661b5d305d912c0a266ef",
+  "sha256": "54e8ff5c3c3efac662bc1ed3c66fcfb5a287b91d10bc0791efaa7bde1752954e",
+  "notes": "Fix category status lookup, green checked completed categories and regression tests."
 }
