@@ -55,7 +55,7 @@
     titleGroup.style.cssText='display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0';
     titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
   }
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.49';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.50';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -170,6 +170,10 @@
   $('graphicPanel').append(prompt, layoutInfo, layoutProgress, compare, categoryPreview);
   const categorySelection=new Set();
   function showCategoryPreview(key,entries){
+    compare.hidden=true;
+    prompt.hidden=false;
+    layoutInfo.hidden=true;
+    layoutProgress.hidden=true;
     categoryPreview.replaceChildren();categoryPreview.hidden=false;categorySelection.clear();
     const head=document.createElement('div');head.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px';
     const title=document.createElement('strong');title.textContent=`Grafiki ${key.replace('x',' × ')} px (${entries.length})`;
@@ -823,6 +827,8 @@
   open = function fixedOpen(item) {
     if (dismissZoom) dismissZoom();
     categoryPreview.hidden=true;
+    compare.hidden=false;
+    layoutInfo.hidden=false;
     if(mode==='graphics_all')expandedGroups.add(resolutionKey(item));
     originalOpen(item);
     if(mode==="videos"){openVideo(item);return;}

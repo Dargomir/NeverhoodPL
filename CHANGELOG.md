@@ -246,3 +246,6 @@
 - Added per-item X removal from the graphics queue.
 - Added bulk removal for selected queue items.
 
+## 0.3.50
+- Category view now replaces the single-item preview instead of appearing below it.
+
