@@ -8,7 +8,9 @@ import ipaddress
 import json
 import re
 import socket
+import struct
 import threading
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +22,7 @@ ROOT = Path(__file__).resolve().parent / "extracted"
 VERSION = (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf-8").strip()
 MAX_BODY = 128 * 1024
 MAX_RESPONSE = 2 * 1024 * 1024
+MAX_GRAPHIC_BODY = 128 * 1024 * 1024
 TRANSLATION_PROMPT = (
     "You are a professional English-to-Polish video game localizer. "
     "Translate only the source text supplied by the user into natural, idiomatic Polish. "
@@ -33,6 +36,31 @@ TRANSLATION_PROMPT = (
 
 class ApiError(Exception):
     pass
+
+
+def graphic_layout_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,80}", value):
+        raise ApiError("Niepoprawny identyfikator grafiki.")
+    return value
+
+
+def save_graphic_layout(root, ident, mode, raw):
+    ident = graphic_layout_id(ident)
+    if mode not in ("element", "wide"):
+        raise ApiError("Niepoprawny tryb grafiki.")
+    if len(raw) < 33 or raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR":
+        raise ApiError("Oczekiwano pliku PNG.")
+    width, height = struct.unpack_from(">II", raw, 16)
+    if not (1 <= width <= 8192 and 1 <= height <= 8192 and width * height <= 40_000_000):
+        raise ApiError("Niepoprawny rozmiar PNG.")
+    if mode == "wide" and (width, height) != (3840, 2160):
+        raise ApiError("Tryb panoramiczny wymaga 3840 � 2160.")
+    target = root / "graphics_4k"
+    target.mkdir(exist_ok=True)
+    name = f"{ident}_{mode}_{uuid.uuid4().hex[:12]}.png"
+    with (target / name).open("xb") as output:
+        output.write(raw)
+    return {"file": f"graphics_4k/{name}", "width": width, "height": height}
 
 
 def clean_base_url(value: str) -> str:
@@ -189,11 +217,37 @@ class ReviewHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/health":
             return self._json(200, {"ok": True, "version": VERSION})
+        parts = urllib.parse.urlsplit(self.path)
+        if parts.path == "/api/graphic-layout":
+            try:
+                ident = graphic_layout_id(urllib.parse.parse_qs(parts.query).get("id", [""])[0])
+                folder = ROOT / "graphics_4k"
+                files = sorted(folder.glob(f"{ident}_*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+                return self._json(200, {"files": [f"graphics_4k/{p.name}" for p in files[:30]]})
+            except (ApiError, OSError) as exc:
+                return self._json(400, {"error": str(exc)})
         if self.path == "/":
             self.path = "/review.html"
         super().do_GET()
 
     def do_POST(self):
+        parts = urllib.parse.urlsplit(self.path)
+        if parts.path == "/api/graphic-layout":
+            if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
+                return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= MAX_GRAPHIC_BODY:
+                    return self._json(413, {"error": "PNG jest za du�y."})
+                params = urllib.parse.parse_qs(parts.query)
+                raw = self.rfile.read(length)
+                if len(raw) != length:
+                    raise ApiError("Niekompletny PNG.")
+                return self._json(200, save_graphic_layout(ROOT, params.get("id", [""])[0], params.get("mode", [""])[0], raw))
+            except (ApiError, ValueError) as exc:
+                return self._json(400, {"error": str(exc)})
+            except OSError:
+                return self._json(500, {"error": "Nie mo�na zapisa� grafiki na dysku."})
         if self.path != "/api/translate":
             return self._json(404, {"error": "Nieznany endpoint."})
         if not self._local_origin() or not self.headers.get("Content-Type", "").lower().startswith("application/json"):
