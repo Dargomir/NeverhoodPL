@@ -1,5 +1,10 @@
 # Changelog Neverhood PL
 
+## 0.3.25
+- Osobne powiększenie oryginału i wyniku 4K, z zachowaniem wybranej pozycji i przełącznikiem 100%.
+- Zapisywana kolejka 16:9 z oznaczeniami na liście, uruchamiana ręcznie, bez automatycznego zatwierdzania.
+- Outpainting z teksturą kontekstową, maską krawędzi i warunkowaniem modelu inpainting zamiast jednolitego wypełnienia.
+
 ## 0.3.24
 - Aktualizator pobiera manifest także przez API GitHuba, wybiera najnowszy poprawny i nie ufa starej odpowiedzi CDN.
 

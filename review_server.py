@@ -187,21 +187,44 @@ def comfy_request(path, data=None, content_type="application/json", timeout=30, 
     return raw
 
 
+def prepare_outpaint_canvas(source):
+    """Use reflected image context as a latent starting point, with an editable border mask."""
+    from PIL import Image, ImageOps
+    w, h = source.size
+    left, top = (1024-w)//2, (576-h)//2
+    canvas = Image.new("RGB", (1024, 576))
+    for y in range(top-h*((top+h-1)//h), 576, h):
+        for x in range(left-w*((left+w-1)//w), 1024, w):
+            tile = ImageOps.mirror(source) if ((x-left)//w)%2 else source
+            if ((y-top)//h)%2:
+                tile = ImageOps.flip(tile)
+            canvas.paste(tile, (x,y))
+    # LoadImage interprets transparency as the editable mask. Feather only
+    # along sides that are expanded, not along unchanged image boundaries.
+    alpha = Image.new("L", canvas.size, 0)
+    center = Image.new("L", (w,h), 255)
+    feather = min(32,w//4,h//4)
+    for i in range(feather):
+        value = round(255*i/feather)
+        if w < 1024:
+            center.paste(value,(i,0,i+1,h)); center.paste(value,(w-i-1,0,w-i,h))
+        if h < 576:
+            center.paste(value,(0,i,w,i+1)); center.paste(value,(0,h-i-1,w,h-i))
+    alpha.paste(center,(left,top)); canvas.putalpha(alpha)
+    return canvas
+
+
 def outpaint_workflow(filename, width, height, prompt, seed):
-    left = (1024 - width) // 2
-    top = (576 - height) // 2
     def node(kind, **inputs):
         return {"class_type": kind, "inputs": inputs}
     return {
         "1": node("CheckpointLoaderSimple", ckpt_name=OUTPAINT_MODEL),
         "2": node("LoadImage", image=filename),
-        "3": node("ImagePadForOutpaint", image=["2", 0], left=left, top=top,
-                  right=1024-width-left, bottom=576-height-top, feathering=24),
-        "4": node("CLIPTextEncode", clip=["1", 1], text=prompt),
-        "5": node("CLIPTextEncode", clip=["1", 1], text="visible seams, unrelated objects, text, logos, distortion"),
-        "6": node("VAEEncodeForInpaint", pixels=["3", 0], mask=["3", 1], vae=["1", 2], grow_mask_by=8),
-        "7": node("KSampler", model=["1", 0], positive=["4", 0], negative=["5", 0], latent_image=["6", 0],
-                  seed=seed, steps=28, cfg=6.0, sampler_name="euler", scheduler="normal", denoise=1.0),
+        "4": node("CLIPTextEncode", clip=["1", 1], text=("Seamless natural continuation of the existing image across the frame edges; same surface texture, materials, lighting, depth and perspective. No new frame or border. " + prompt)),
+        "5": node("CLIPTextEncode", clip=["1", 1], text="plain colored sidebars, flat blank strips, frame edges, separate background, visible seams, duplicated objects, text, logos, distortion"),
+        "6": node("InpaintModelConditioning", pixels=["2", 0], mask=["2", 1], vae=["1", 2], positive=["4",0], negative=["5",0], noise_mask=True),
+        "7": node("KSampler", model=["1", 0], positive=["6", 0], negative=["6", 1], latent_image=["6", 2],
+                  seed=seed, steps=30, cfg=6.0, sampler_name="euler", scheduler="normal", denoise=0.76),
         "8": node("VAEDecode", samples=["7", 0], vae=["1", 2]),
         "9": node("SaveImage", images=["8", 0], filename_prefix="local_outpaint"),
     }
@@ -220,7 +243,7 @@ def outpaint_image(image, prompt):
     source = image.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
     if (w, h) == (1024, 576):
         return source
-    buf = io.BytesIO(); source.save(buf, "PNG")
+    buf = io.BytesIO(); prepare_outpaint_canvas(source).save(buf, "PNG")
     name = f"outpaint_{uuid.uuid4().hex}.png"
     boundary = uuid.uuid4().hex
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\n'

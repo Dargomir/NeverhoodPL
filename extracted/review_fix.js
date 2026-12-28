@@ -36,13 +36,21 @@
   const prompt = document.createElement('input');
   prompt.placeholder = 'Opcjonalny opis rozszerzenia obrazu (16:9)';
   prompt.maxLength = 2000; prompt.style.width = '100%';
+  const queueRow = document.createElement('div'); queueRow.className = 'row';
+  const queueLabel = document.createElement('label');
+  const queueCheck = document.createElement('input'); queueCheck.type = 'checkbox';
+  const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki 16:9';
+  queueLabel.append(queueCheck, queueText);
+  const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.textContent = 'Uruchom kolejkę 16:9';
+  const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
+  queueRow.append(queueLabel,queueStart,queueInfo);
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
   const approve4k = document.createElement('button'); approve4k.textContent = 'Zatwierdź wersję 4K'; approve4k.disabled = true;
   approve4k.onclick = () => {
     if (!selected || !versions4k.value || !versions4k.value.includes('_ai_')) return;
     updateEdit(selected.id, {hd_graphic: versions4k.value});
-    approve4k.textContent = '✓ Zatwierdzona wersja HD';
+    approve4k.textContent = '✓ Zatwierdzona wersja 4K';
     approve4k.disabled = true;
   };
   const syncApproval = () => {
@@ -54,15 +62,102 @@
   compare.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:12px;align-items:start';
   const left = document.createElement('div'), right = document.createElement('div');
   const originalImage = $('graphicImage');
+  const resultZoom = document.createElement('button');
+  resultZoom.type = 'button'; resultZoom.textContent = '🔍 Powiększ wynik'; resultZoom.disabled = true;
   left.append(originalLabel, originalImage, $('graphicEmpty'));
-  right.append(generatedLabel, layoutPreview, versions4k, approve4k, layoutResults);
+  right.append(generatedLabel, layoutPreview, resultZoom, versions4k, approve4k, layoutResults);
   compare.append(left,right);
-  $('graphicPanel').append(prompt, layoutInfo, layoutProgress, compare);
-  layoutPreview.onclick = () => { if (!layoutPreview.hidden) window.open(layoutPreview.src, '_blank', 'noopener'); };
-  versions4k.onchange = () => { if (versions4k.value) {layoutPreview.src = versions4k.value;layoutPreview.hidden=false;} syncApproval(); };
+  $('graphicPanel').append(prompt, queueRow, layoutInfo, layoutProgress, compare);
+  let dismissZoom = null;
+  function showZoom(image, name, event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    if (image.hidden || !image.complete || !image.naturalWidth) return;
+    const source = image.currentSrc || image.src;
+    if (!source) return;
+    if (dismissZoom) dismissZoom();
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.94);display:flex;flex-direction:column;padding:16px;gap:12px';
+    const bar = document.createElement('div'); bar.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap';
+    const caption = document.createElement('span'); caption.textContent = `${name} — ${selected?.id || ''} (${image.naturalWidth} × ${image.naturalHeight} px)`;
+    const actual = document.createElement('button'); actual.type = 'button'; actual.textContent = '100% / Dopasuj';
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Zamknij ×';
+    const viewport = document.createElement('div'); viewport.style.cssText = 'flex:1;min-height:0;overflow:auto;text-align:center';
+    const enlarged = document.createElement('img'); enlarged.src = source;
+    let fitted = true;
+    const resize = () => { enlarged.style.cssText = fitted ? 'width:100%;height:100%;object-fit:contain;display:block;margin:auto' : 'width:auto;height:auto;max-width:none;max-height:none;display:block;margin:auto'; };
+    resize(); actual.onclick = () => { fitted = !fitted; resize(); };
+    const onKey = event => { if (event.key === 'Escape') {event.preventDefault();event.stopPropagation();dismissZoom?.();} };
+    dismissZoom = () => {overlay.remove();document.removeEventListener('keydown', onKey, true);dismissZoom = null;};
+    close.onclick = () => dismissZoom?.();
+    document.addEventListener('keydown',onKey,true);
+    bar.append(caption,actual,close); viewport.append(enlarged); overlay.append(bar,viewport); document.body.append(overlay);
+  }
+  layoutPreview.onclick = event => showZoom(layoutPreview, 'Wynik 4K', event);
+  resultZoom.onclick = event => showZoom(layoutPreview, 'Wynik 4K', event);
+  layoutPreview.addEventListener('load', () => {resultZoom.disabled = layoutPreview.hidden || !layoutPreview.naturalWidth;});
+  layoutPreview.addEventListener('error', () => {resultZoom.disabled = true;});
+  versions4k.onchange = () => { if (versions4k.value) {resultZoom.disabled=true;layoutPreview.src = versions4k.value;layoutPreview.hidden=false;} syncApproval(); };
   const runningLayouts = new Set();
+  let queueRunning = false, queueActive = null, queueMessage = '';
+  const graphicsItems = () => [...new Map([...(d.graphics_all || []), ...(d.graphics_known || [])].map(x => [x.id,x])).values()];
+  const pendingQueue = () => graphicsItems().filter(x => current(x).hd_queue === true);
+  function syncQueue() {
+    const item = selected && mode.startsWith('graphics') ? current(selected) : null;
+    queueCheck.checked = !!item?.hd_queue;
+    queueCheck.disabled = !item || queueActive === item.id;
+    queueStart.disabled = queueRunning || runningLayouts.size > 0 || !pendingQueue().length;
+    queueStart.textContent = queueRunning ? 'Kolejka pracuje…' : `Uruchom kolejkę 16:9 (${pendingQueue().length})`;
+    queueInfo.textContent = queueMessage || `Oczekujące: ${pendingQueue().length}`;
+  }
+  queueCheck.onchange = () => {
+    if (!selected || !mode.startsWith('graphics') || queueActive === selected.id) return;
+    updateEdit(selected.id, {hd_queue:queueCheck.checked, hd_queue_state:queueCheck.checked?'queued':'', hd_queue_prompt:queueCheck.checked?prompt.value:''});
+    rebuild(); syncQueue();
+  };
+  prompt.addEventListener('change', () => {
+    if (selected && current(selected).hd_queue && queueActive !== selected.id) updateEdit(selected.id,{hd_queue_prompt:prompt.value});
+  });
+  function loadQueueImage(item) {
+    const paths = [item.uploaded_graphic,item.preview,`graphics_preview/${item.id}.png`].filter(Boolean);
+    return new Promise((resolve,reject) => {
+      const img = document.createElement('img'); let index = 0;
+      img.onload = () => resolve(img);
+      img.onerror = () => { if(index < paths.length) img.src = paths[index++]; else reject(Error('Brak podglądu obrazu.')); };
+      img.src = paths[index++];
+    });
+  }
+  async function submitGraphic(kind,id,image,description) {
+    const canvas = document.createElement('canvas'); canvas.width=image.naturalWidth; canvas.height=image.naturalHeight;
+    const ctx = canvas.getContext('2d'); if (!ctx) throw Error('Brak możliwości utworzenia obrazu.');
+    ctx.drawImage(image,0,0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
+    if (!blob) throw Error('Nie udało się utworzyć PNG.');
+    const response = await fetch('/api/graphic-ai?id='+encodeURIComponent(id)+'&mode='+kind+'&prompt='+encodeURIComponent(description||''),{method:'POST',headers:{'Content-Type':'image/png'},body:blob});
+    const result = await response.json(); if (!response.ok) throw Error(result.error||'Nie udało się zapisać obrazu.');
+    return result;
+  }
+  queueStart.onclick = async () => {
+    if (queueRunning || runningLayouts.size) return;
+    queueRunning=true; setLayoutButtons(false); const batch=pendingQueue(); let finished=0;
+    try {
+      for (const raw of batch) {
+        const item=current(raw); if (!item.hd_queue) continue;
+        queueActive=item.id; runningLayouts.add(item.id); queueMessage=`${finished+1}/${batch.length} — ${item.id}`;
+        updateEdit(item.id,{hd_queue_state:'running'}); rebuild(); syncQueue();
+        try {
+          const image=await loadQueueImage(item);
+          const result=await submitGraphic('wide',item.id,image,item.hd_queue_prompt);
+          updateEdit(item.id,{hd_queue:false,hd_queue_state:'done'}); finished++;
+          if (selected?.id===item.id && mode.startsWith('graphics')) {layoutInfo.textContent=`Kolejka: zapisano ${result.width} × ${result.height} px.`; await showLayouts(item.id);}
+        } catch(error) {
+          updateEdit(item.id,{hd_queue:true,hd_queue_state:'error'}); queueMessage=`Zatrzymano na ${item.id}: ${error.message}`; break;
+        } finally { runningLayouts.delete(item.id); queueActive=null; rebuild(); syncQueue(); }
+      }
+      if (!queueMessage.startsWith('Zatrzymano')) queueMessage=`Kolejka zakończona: ${finished}/${batch.length}.`;
+    } finally { queueRunning=false; queueActive=null; syncQueue(); if(mode.startsWith('graphics')) setLayoutButtons(!originalImage.hidden && originalImage.complete); }
+  };
   const setLayoutButtons = enabled => {
-    element4k.disabled = widescreen4k.disabled = !enabled;
+    element4k.disabled = widescreen4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
   };
   const showLayouts = async (id) => {
     try {
@@ -83,6 +178,7 @@
         versions4k.append(option);
       }
       if (result.files?.length) {
+        resultZoom.disabled = true;
         layoutPreview.src = result.files[0] + '?preview=' + Date.now();
         layoutPreview.hidden = false;
         versions4k.disabled = false;
@@ -96,7 +192,7 @@
   async function createLayout(kind) {
     if (!selected || !mode.startsWith('graphics')) return;
     const item = current(selected), id = item.id, image = $('graphicImage');
-    if (image.hidden || !image.complete || !image.naturalWidth || runningLayouts.has(id)) return;
+    if (image.hidden || !image.complete || !image.naturalWidth || runningLayouts.size || queueRunning) return;
     const sourceWidth = image.naturalWidth;
     const sourceHeight = image.naturalHeight;
     const width = kind === 'wide' ? 3840 : Math.max(1, Math.round(sourceWidth * 4.5));
@@ -104,22 +200,13 @@
     if (width > 8192 || height > 8192 || width * height > 40000000) {
       layoutInfo.textContent = 'Za duży wynik PNG. Wybierz mniejszy obraz.'; return;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = sourceWidth; canvas.height = sourceHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) { layoutInfo.textContent = 'Brak możliwości utworzenia obrazu.'; return; }
-    ctx.drawImage(image, 0, 0);
     runningLayouts.add(id); setLayoutButtons(false);
+    syncQueue();
     layoutProgress.hidden = false; layoutProgress.removeAttribute('value');
     layoutInfo.textContent = kind === 'wide' ? 'ComfyUI: generowanie krawędzi, następnie Real-ESRGAN…' : 'Real-ESRGAN: skalowanie AI…';
     try {
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw Error('Nie udało się utworzyć PNG.');
-      const response = await fetch('/api/graphic-ai?id=' + encodeURIComponent(id) + '&mode=' + kind + '&prompt=' + encodeURIComponent(kind === 'wide' ? prompt.value : ''), {
-        method:'POST', headers:{'Content-Type':'image/png'}, body:blob
-      });
-      const result = await response.json();
-      if (!response.ok) throw Error(result.error || 'Nie udało się zapisać obrazu.');
+      const result = await submitGraphic(kind,id,image,kind==='wide'?prompt.value:'');
+      if (kind==='wide') {updateEdit(id,{hd_queue:false,hd_queue_state:'done'}); rebuild();}
       if (selected?.id === id && mode.startsWith('graphics')) {
         layoutPreview.src = result.file + '?preview=' + Date.now();
         layoutPreview.hidden = false;
@@ -130,6 +217,7 @@
       if (selected?.id === id) layoutInfo.textContent = error.message || 'Uruchom lokalny serwer.';
     } finally {
       runningLayouts.delete(id);
+      syncQueue();
       if (selected?.id === id && mode.startsWith('graphics')) {layoutProgress.hidden = true; layoutProgress.value = 0; setLayoutButtons(!image.hidden && image.complete);}
     }
   }
@@ -147,13 +235,26 @@
   const originalRebuild = rebuild;
   rebuild = function fixedRebuild() {
     originalRebuild();
+    if (mode.startsWith('graphics')) {
+      const rows = $('list').children;
+      filtered.forEach((item,index) => {
+        const v=current(item), row=rows[index]; if(!row) return;
+        const state=queueActive===v.id?'running':v.hd_queue?(v.hd_queue_state==='error'?'error':'queued'):v.hd_queue_state;
+        const label={queued:' · 16:9 w kolejce',running:' · 16:9 trwa',error:' · 16:9 błąd',done:' · 16:9 wygenerowano'}[state];
+        if(label) {row.textContent+=label;row.style.borderLeft=`4px solid ${state==='done'?'#65ae82':state==='error'?'#d97575':'#c6a066'}`;}
+      });
+    }
     updateProgress();
+    syncQueue();
   };
   const originalOpen = open;
   open = function fixedOpen(item) {
+    if (dismissZoom) dismissZoom();
     originalOpen(item);
     if (!mode.startsWith('graphics')) return;
     const value = current(item);
+    prompt.value = value.hd_queue_prompt || '';
+    syncQueue();
     originalLabel.textContent = 'Oryginał' + (value.width && value.height ? ` (${value.width} × ${value.height} px)` : '');
     generatedLabel.textContent = 'Wygenerowana wersja — pojawi się po zakończeniu';
     setLayoutButtons(false);
@@ -161,6 +262,7 @@
     versions4k.replaceChildren(); versions4k.disabled = true;
     syncApproval();
     layoutPreview.hidden = true; layoutPreview.removeAttribute('src');
+    resultZoom.disabled = true;
     layoutProgress.hidden = true; layoutProgress.value = 0;
     layoutInfo.textContent = runningLayouts.has(value.id) ? 'Trwa generowanie AI…' : '4K: Real-ESRGAN. 16:9: lokalny ComfyUI + Real-ESRGAN. Oryginał pozostaje bez zmian.';
     if (runningLayouts.has(value.id)) { layoutProgress.hidden=false; layoutProgress.removeAttribute('value'); }
@@ -173,37 +275,16 @@
     image.hidden = true;
     image.removeAttribute('src');
     image.style.cursor = 'zoom-in';
-    const zoom = () => {
-      if (image.hidden || !image.src) return;
-      const overlay = document.createElement('div');
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out';
-      const enlarged = image.cloneNode();
-      enlarged.hidden = false;
-      enlarged.removeAttribute('id');
-      enlarged.style.cssText = 'width:90vw;height:85vh;object-fit:contain;background:#111;box-shadow:0 10px 60px #000;cursor:default;margin:0;image-rendering:pixelated';
-      const close = document.createElement('button');
-      close.textContent = 'Zamknij ×';
-      close.style.cssText = 'position:absolute;top:16px;right:16px;z-index:1';
-      const dismiss = () => {
-        overlay.remove();
-        document.removeEventListener('keydown', onKey);
-      };
-      const onKey = event => { if (event.key === 'Escape') dismiss(); };
-      document.addEventListener('keydown', onKey);
-      close.onclick = dismiss;
-      overlay.append(enlarged, close);
-      overlay.onclick = event => { if (event.target === overlay) dismiss(); };
-      document.body.append(overlay);
-    };
+    const zoom = event => showZoom(image, 'Oryginał', event);
     image.onclick = zoom;
-    if (zoomButton) { zoomButton.onclick = zoom; zoomButton.disabled = true; }
+    if (zoomButton) { zoomButton.type = 'button'; zoomButton.textContent = '🔍 Powiększ oryginał'; zoomButton.onclick = zoom; zoomButton.disabled = true; }
     empty.hidden = false;
     empty.textContent = value.preview_error
       ? `Brak podglądu PNG: ${value.preview_error}. Zapis źródłowy: ${value.source || 'niedostępny'}.`
       : 'Brak podglądu PNG. Uruchom extract_graphics.py na obrazie płyty, aby wygenerować podglądy.';
     const tryNext = () => {
       if (index >= sources.length) return;
-      image.onload = () => { image.hidden = false; empty.hidden = true; if (zoomButton) zoomButton.disabled = false; setLayoutButtons(!runningLayouts.has(value.id)); };
+      image.onload = () => { image.hidden = false; empty.hidden = true; originalLabel.textContent = `Oryginał (${image.naturalWidth} × ${image.naturalHeight} px)`; if (zoomButton) zoomButton.disabled = false; setLayoutButtons(!runningLayouts.has(value.id)); };
       image.onerror = () => { tryNext(); };
       image.src = sources[index++];
     };

@@ -103,11 +103,21 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(s.save_graphic_layout(root,'TEST_1','wide',png(3840,2160))['width'],3840)
 
     def test_outpaint_workflow_geometry(self):
+        from PIL import Image
+        image=Image.new('RGB',(768,576))
+        for x in range(768):
+            image.paste((x%256,80,40),(x,0,x+1,576))
+        canvas=s.prepare_outpaint_canvas(image)
+        self.assertEqual(canvas.size,(1024,576))
+        self.assertEqual(canvas.getpixel((512,288)),(*image.getpixel((384,288)),255))
+        self.assertEqual(canvas.getpixel((0,288))[3],0)
+        self.assertNotEqual(canvas.getpixel((0,288))[:3],canvas.getpixel((64,288))[:3])
         graph=s.outpaint_workflow('example.png',768,576,'natural extension',7)
-        pad=graph['3']['inputs']
-        self.assertEqual((pad['left'],pad['right'],pad['top'],pad['bottom']),(128,128,0,0))
-        self.assertEqual(graph['4']['inputs']['text'],'natural extension')
-        self.assertEqual(graph['6']['inputs']['mask'],['3',1])
+        self.assertIn('natural extension',graph['4']['inputs']['text'])
+        self.assertIn('surface texture',graph['4']['inputs']['text'])
+        self.assertEqual(graph['6']['class_type'],'InpaintModelConditioning')
+        self.assertEqual(graph['6']['inputs']['mask'],['2',1])
+        self.assertEqual(graph['7']['inputs']['latent_image'],['6',2])
 
     def test_ai_element_mocked_runner(self):
         from PIL import Image
