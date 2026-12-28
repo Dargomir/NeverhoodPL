@@ -25,6 +25,7 @@ TOP_LEVEL = {"README.md", "CHANGELOG.md", "review_server.py", "scan_audio.py", "
              "extract_graphics.py", "extract_graphics.bat", "rebuild_review_data.py", "start_review.bat",
              "update_neverhood.py", "update_neverhood.bat", "VERSION", "neverhood-updater.json"}
 EXTRACTED = {"review.html", "review_fix.js", "review_data.js", "whisper_results.js"}
+REQUIRED_PANEL = {"VERSION", "review_server.py", "extracted/review.html", "extracted/review_fix.js"}
 
 
 def version(value: str) -> tuple[int, ...]:
@@ -156,6 +157,15 @@ def install_package(package: Path, target_version: str) -> None:
             clean = name.replace("\\", "/").lstrip("/")
             if clean in TOP_LEVEL or (clean.startswith("extracted/") and clean.split("/", 1)[1] in EXTRACTED):
                 selected.append((name, clean))
+        installed_names = {clean for _, clean in selected}
+        missing = REQUIRED_PANEL - installed_names
+        if missing:
+            raise RuntimeError("Niekompletna paczka aktualizacji: " + ", ".join(sorted(missing)))
+        if len(installed_names) != len(selected):
+            raise RuntimeError("Powtarzające się ścieżki w paczce aktualizacji.")
+        declared_version=archive.read(next(name for name, clean in selected if clean=="VERSION")).decode("utf-8").strip()
+        if declared_version != target_version:
+            raise RuntimeError("Wersja paczki nie odpowiada manifestowi.")
         if not selected:
             raise RuntimeError("paczka nie zawiera plików Neverhood PL")
         with tempfile.TemporaryDirectory(prefix="neverhood-update-") as temp:
@@ -166,10 +176,12 @@ def install_package(package: Path, target_version: str) -> None:
                 with archive.open(name) as source, destination.open("wb") as output:
                     shutil.copyfileobj(source, output)
             for source in staging.rglob("*"):
-                if source.is_file():
+                if source.is_file() and source != staging/"VERSION":
                     destination = APP / source.relative_to(staging)
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(source, destination)
+                    if sha256(source) != sha256(destination):
+                        raise RuntimeError("Niezgodny plik po instalacji: " + str(source.relative_to(staging)))
     VERSION_FILE.write_text(target_version + "\n", encoding="utf-8")
 
 

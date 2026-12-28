@@ -84,8 +84,14 @@
   const layoutProgress = document.createElement('progress');
   layoutProgress.max = 1; layoutProgress.value = 0; layoutProgress.hidden = true;
   layoutProgress.style.cssText = 'width:100%;margin-top:8px';
-  const prompt = document.createElement('input');
-  prompt.placeholder = 'Opcjonalny opis rozszerzenia obrazu (16:9)';
+  const prompt = document.createElement('textarea');
+  prompt.rows=4;
+  prompt.setAttribute('aria-label','Prompt rozszerzenia obrazu 16:9');
+  const defaultGraphicPrompt='Extend the image horizontally to 16:9 by outpainting only the masked side areas. Preserve the existing composition and all unmasked pixels. Continue the adjacent handcrafted clay surface, texture, color, lighting, shadows, perspective and edges seamlessly. Match the original stop-motion material and detail. Do not duplicate objects or introduce new buttons, screens, characters, text, patterns or decorative elements. Keep plain clay surfaces plain and existing dark areas dark. No visible seams.';
+  const promptStorageKey='neverhoodpl-graphic-prompt-v1';
+  let rememberedPrompt=defaultGraphicPrompt;
+  try{rememberedPrompt=localStorage.getItem(promptStorageKey)?.trim()||defaultGraphicPrompt}catch{}
+  prompt.placeholder = 'Opis rozszerzenia obrazu (16:9) — zapamiętywany automatycznie';
   prompt.maxLength = 2000; prompt.style.width = '100%';
   const queueLabel = document.createElement('label');
   queueLabel.className='graphic-queue-check'; queueLabel.id='graphicQueueLabel';
@@ -221,9 +227,14 @@
       updateEdit(selected.id,{hd_queue_method:wideMethod.value,hd_method_preference:wideMethod.value}); rebuild();
     }
   };
-  prompt.addEventListener('change', () => {
-    if (selected && mode.startsWith('graphics') && queueActive !== selected.id) updateEdit(selected.id,{hd_queue_prompt:prompt.value});
-  });
+  const rememberGraphicPrompt=()=>{
+    if (!selected || !mode.startsWith('graphics') || queueActive===selected.id) return;
+    rememberedPrompt=prompt.value.trim()||defaultGraphicPrompt;
+    try{localStorage.setItem(promptStorageKey,rememberedPrompt)}catch{}
+    updateEdit(selected.id,{hd_queue_prompt:rememberedPrompt});
+  };
+  prompt.addEventListener('input',rememberGraphicPrompt);
+  prompt.addEventListener('change',rememberGraphicPrompt);
   function loadQueueImage(item) {
     const paths = [item.uploaded_graphic,item.preview,`graphics_preview/${item.id}.png`].filter(Boolean);
     return new Promise((resolve,reject) => {
@@ -271,7 +282,7 @@
         updateEdit(item.id,{hd_queue_state:'running',hd_queue_error:''}); rebuild(); syncQueue();
         try {
           const image=await loadQueueImage(item);
-          const result=await submitGraphic(item.hd_queue_method==='element'?'element':wideKind(item.hd_queue_method),item.id,image,item.hd_queue_prompt);
+          const result=await submitGraphic(item.hd_queue_method==='element'?'element':wideKind(item.hd_queue_method),item.id,image,item.hd_queue_prompt||rememberedPrompt);
           updateEdit(item.id,{hd_queue:false,hd_queue_state:'done',hd_queue_last_file:result.file,hd_queue_error:''}); finished++;
           if (selected?.id===item.id && mode.startsWith('graphics')) {layoutInfo.textContent=`Kolejka: zapisano ${result.width} × ${result.height} px.`; await showLayouts(item.id,result.file);}
         } catch(error) {
@@ -373,7 +384,7 @@
     layoutProgress.hidden = false; layoutProgress.removeAttribute('value');
     layoutInfo.textContent = kind==='wide_texture'?'Struktura: przygotowanie tekstury bez ComfyUI…':kind === 'wide_detail' ? 'Dwuetapowy: przygotowanie kompozycji panoramicznej...' : kind === 'wide' ? 'ComfyUI: generowanie krawędzi, następnie Real-ESRGAN…' : 'Real-ESRGAN: skalowanie AI…';
     try {
-      const result = await submitGraphic(kind,id,image,kind!=='element'?prompt.value:'');
+      const result = await submitGraphic(kind,id,image,kind!=='element'?(prompt.value.trim()||rememberedPrompt):'');
       if (kind!=='element'||mode==='graphics_queue') {updateEdit(id,{hd_queue:false,hd_queue_state:'done',hd_queue_method:kind,hd_queue_last_file:result.file}); rebuild();}
       if (selected?.id === id && mode.startsWith('graphics')) {
         layoutPreview.src = result.file + '?preview=' + Date.now();
@@ -398,7 +409,7 @@
     if(!item||!mode.startsWith('graphics')||!sourceUsable||image.hidden||!image.naturalWidth||runningLayouts.size||queueRunning){
       layoutInfo.textContent='Wybierz grafikę z podglądem i poczekaj na zakończenie bieżącego zadania.';return;
     }
-    const id=item.id, description=prompt.value||'';
+    const id=item.id, description=prompt.value.trim()||rememberedPrompt;
     const visible=()=>selected?.id===id&&mode.startsWith('graphics');
     const report=message=>{externalMessages.set(id,message);if(visible())layoutInfo.textContent=message};
     runningLayouts.add(id);setLayoutButtons(false);syncQueue();
@@ -668,7 +679,7 @@
     const value = current(item);
     wideMethod.value = wideKind(value.hd_queue?value.hd_queue_method:value.hd_method_preference);
     versionFeedback('');
-    prompt.value = value.hd_queue_prompt || '';
+    prompt.value = value.hd_queue_prompt?.trim() || rememberedPrompt;
     syncQueue();
     originalLabel.textContent = 'Oryginał' + (value.width && value.height ? ` (${value.width} × ${value.height} px)` : '');
     generatedLabel.textContent = 'Wygenerowana wersja — pojawi się po zakończeniu';

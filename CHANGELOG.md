@@ -1,3 +1,8 @@
+## 0.3.40
+- Preserve extracted/ paths in update archives; verify core files before reporting success.
+- Default outpainting prompt, automatically remembered globally and per graphic.
+- Cache-busted panel script.
+
 ## 0.3.39
 - Fixed external image test crashing on undefined token; show provider-specific progress and errors.
 - Connection checks now use the server's POST endpoints; ADC needs no service account JSON.
