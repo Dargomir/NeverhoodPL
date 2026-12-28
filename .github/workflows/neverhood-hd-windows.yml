@@ -1,0 +1,65 @@
+name: Neverhood HD Windows x64
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'hd/**'
+      - '.github/workflows/neverhood-hd-windows.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git make python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
+      - name: Fetch and patch
+        shell: msys2 {0}
+        run: |
+          git init upstream
+          git -C upstream remote add origin https://github.com/scummvm/scummvm.git
+          git -C upstream fetch --depth 1 origin 385dc72fe302b4b09b967ab4fd9cb47e5c4ae647
+          git -C upstream checkout --detach FETCH_HEAD
+          python hd/apply_scummvm_hd.py upstream
+      - name: Configure and compile
+        shell: msys2 {0}
+        working-directory: upstream
+        run: |
+          ./configure --host=x86_64-w64-mingw32 --disable-all-engines --enable-engine=neverhood --disable-detection-full --disable-debug
+          make -j4
+      - name: Package
+        shell: msys2 {0}
+        run: |
+          mkdir -p dist
+          cp upstream/scummvm.exe dist/
+          cp upstream/dists/engine-data/neverhood.dat dist/
+          cp hd/launch_hd.py hd/start_hd_test.bat dist/
+          cp upstream/COPYING* dist/ || true
+          # Include runtime libraries from the native compiler environment.
+          ldd upstream/scummvm.exe | awk '$3 ~ /^\/ucrt64\/bin\// {print $3}' | while read -r dll; do cp "$dll" dist/; done
+          (cd dist && ./scummvm.exe --version)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate original synthetic PNG
+        shell: pwsh
+        run: |
+          python -m pip install Pillow
+          python hd/probe.py --out probe-output
+          Copy-Item probe-output/neverhood-hd-test.png dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Neverhood-HD-test-Windows-x64
+          path: dist/
