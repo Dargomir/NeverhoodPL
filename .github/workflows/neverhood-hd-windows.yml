@@ -18,7 +18,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
-            git make python
+            git make python diffutils
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-SDL2
@@ -37,7 +37,8 @@ jobs:
         shell: msys2 {0}
         working-directory: upstream
         run: |
-          ./configure --host=x86_64-w64-mingw32 --disable-all-engines --enable-engine=neverhood --disable-detection-full --disable-debug
+          # UCRT64 installs ar/windres without the cross-compiler prefix.
+          AR=/ucrt64/bin/ar RANLIB=/ucrt64/bin/ranlib WINDRES=/ucrt64/bin/windres STRIP=/ucrt64/bin/strip AS=/ucrt64/bin/as NM=/ucrt64/bin/nm ./configure --host=x86_64-w64-mingw32 --disable-all-engines --enable-engine=neverhood --disable-detection-full --disable-debug
           make -j4
       - name: Package
         shell: msys2 {0}
@@ -45,10 +46,31 @@ jobs:
           mkdir -p dist
           cp upstream/scummvm.exe dist/
           cp upstream/dists/engine-data/neverhood.dat dist/
-          cp hd/launch_hd.py hd/start_hd_test.bat dist/
+          cp hd/launch_hd.py hd/start_hd_test.bat hd/apply_scummvm_hd.py hd/README.md dist/
           cp upstream/COPYING* dist/ || true
-          # Include runtime libraries from the native compiler environment.
-          ldd upstream/scummvm.exe | awk '$3 ~ /^\/ucrt64\/bin\// {print $3}' | while read -r dll; do cp "$dll" dist/; done
+          # Resolve imports recursively, using only runtime DLLs in UCRT64.
+          python - <<'PY'
+          import pathlib, subprocess, re, shutil
+          dist = pathlib.Path("dist")
+          libraries = pathlib.Path("/ucrt64/bin")
+          lookup = {p.name.lower(): p for p in libraries.glob("*.dll")}
+          pending = [dist / "scummvm.exe"]
+          seen = set()
+          while pending:
+              binary = pending.pop()
+              if binary.name.lower() in seen:
+                  continue
+              seen.add(binary.name.lower())
+              data = subprocess.check_output(["/ucrt64/bin/objdump", "-p", str(binary)], text=True)
+              for name in re.findall(r"DLL Name:\s*(\S+)", data):
+                  source = lookup.get(name.lower())
+                  if source is not None:
+                      target = dist / source.name
+                      if not target.exists():
+                          shutil.copy2(source, target)
+                      pending.append(target)
+          print("Packaged:", sorted(seen))
+          PY
           (cd dist && ./scummvm.exe --version)
       - uses: actions/setup-python@v5
         with:
