@@ -226,3 +226,11 @@
 - Completed and approved items are hidden from the queue by default.
 - Restored external two-stage queue option (outpainting + 4K).
 
+## 0.3.45
+- Rearranged graphics controls into a single left-to-right row above the prompt.
+- Grouped each scaling button with its engine/API label below it.
+
+## 0.3.46
+- Changed “Wykonaj od razu” into an on/off toggle.
+- Scaling buttons execute immediately only when that toggle is enabled; otherwise they only select a method for the queue.
+

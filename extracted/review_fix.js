@@ -48,7 +48,7 @@
   setupAiSettingsTabs();
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
   const graphicActions = $('graphicToolbar');
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.44';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.46';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -67,10 +67,12 @@
   updateExternalLabel();
   element4k.title = 'Wymiary oryginalnego elementu × 4,5; przezroczystość zachowana';
   graphicActions.insertBefore(wideMethod, $('uploadGraphic'));
-  graphicActions.insertBefore(element4k, $('uploadGraphic'));
-  graphicActions.insertBefore(element4kInfo, $('uploadGraphic'));
-  graphicActions.insertBefore(external4k, $('uploadGraphic'));
-  graphicActions.insertBefore(external4kInfo, $('uploadGraphic'));
+  const elementAction=document.createElement('span');elementAction.className='graphic-action-group';elementAction.append(element4k,element4kInfo);
+  const externalAction=document.createElement('span');externalAction.className='graphic-action-group';externalAction.append(external4k,external4kInfo);
+  elementAction.style.cssText='display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;vertical-align:top';
+  externalAction.style.cssText='display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;vertical-align:top';
+  graphicActions.insertBefore(elementAction, $('uploadGraphic'));
+  graphicActions.insertBefore(externalAction, $('uploadGraphic'));
   $('uploadGraphic').textContent = 'Wgraj własną grafikę';
   const layoutInfo = document.createElement('div');
   layoutInfo.className = 'note';
@@ -110,7 +112,7 @@
   const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki';
   queueLabel.append(queueCheck, queueText);
   const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.id='queueStart'; queueStart.textContent = 'Uruchom kolejkę';
-  const runNow = document.createElement('button'); runNow.type='button'; runNow.id='runGraphicNow'; runNow.textContent='Wykonaj teraz';
+  const runNow = document.createElement('button'); runNow.type='button'; runNow.id='runGraphicNow'; runNow.textContent='Wykonaj od razu'; runNow.setAttribute('aria-pressed','false');
   const queueStop = document.createElement('button');queueStop.type='button';queueStop.className='queue-stop';queueStop.textContent='Zatrzymaj po bieżącym';queueStop.hidden=true;
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
   graphicActions.insertBefore(queueLabel,$('uploadGraphic'));
@@ -225,6 +227,8 @@
     const waiting=pendingQueue().filter(x=>x.id!==queueActive).length;$('tabQueueCount').textContent=waiting+' w kolejce';
     queueStart.textContent = queueRunning ? `Kolejka pracuje (${waiting})` : `Uruchom kolejkę (${waiting})`;
     runNow.disabled = !item || queueRunning || runningLayouts.size>0 || !sourceUsable;
+    runNow.style.outline=executeImmediately?'2px solid var(--accent)':'';
+    runNow.title=executeImmediately?'Włączone: kliknięcie skalowania uruchamia pracę od razu.':'Wyłączone: kliknięcie skalowania tylko wybiera metodę do kolejki.';
     if (mode==='graphics_queue') {
       element4k.textContent='Wybierz PC - 4K';
       external4k.textContent='Wybierz API - 4K 16:9';
@@ -258,11 +262,10 @@
     if(!selected||!mode.startsWith('graphics')||queueCheck.disabled)return;
     event.preventDefault();queueCheck.checked=!queueCheck.checked;queueCheck.onchange();
   });
-  let forceExternalRun=false;
+  let executeImmediately=false;
   runNow.onclick = () => {
-    if(!selected||!mode.startsWith('graphics')||queueRunning||runningLayouts.size)return;
-    const kind=wideMethod.value==='external'||wideMethod.value==='external_detail'?'external':wideMethod.value==='element'?'element':wideKind(wideMethod.value);
-    if(kind==='external'){forceExternalRun=true;Promise.resolve(external4k.onclick()).finally(()=>{forceExternalRun=false;});} else createLayout(kind);
+    executeImmediately=!executeImmediately;runNow.setAttribute('aria-pressed',String(executeImmediately));
+    runNow.classList.toggle('active',executeImmediately);syncQueue();
   };
   wideMethod.onchange = () => {
     if (selected && mode.startsWith('graphics') && queueActive !== selected.id && !runningLayouts.has(selected.id)) {
@@ -468,11 +471,15 @@
       if (mode.startsWith('graphics')) {if(selected?.id===id){layoutProgress.hidden = true; layoutProgress.value = 0;} setLayoutButtons(!image.hidden && image.complete);}
     }
   }
-  element4k.onclick = () => { if(mode==='graphics_queue') selectQueueMethod('element'); else {wideMethod.value='element';syncQueue();} };
+  element4k.onclick = () => {
+    if(mode==='graphics_queue'){selectQueueMethod('element');return;}
+    if(executeImmediately){createLayout('element');return;}
+    wideMethod.value='element';syncQueue();
+  };
   const externalMessages=new Map();
   external4k.onclick = async () => {
     if(mode==='graphics_queue'){selectQueueMethod('external');return;}
-    if(!forceExternalRun){wideMethod.value='external';syncQueue();return;}
+    if(!executeImmediately){wideMethod.value='external';syncQueue();return;}
     const item=selected,image=$('graphicImage');
     if(!item||!mode.startsWith('graphics')||!sourceUsable||image.hidden||!image.naturalWidth||runningLayouts.size||queueRunning){
       layoutInfo.textContent='Wybierz grafikę z podglądem i poczekaj na zakończenie bieżącego zadania.';return;
