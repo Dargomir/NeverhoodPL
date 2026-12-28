@@ -48,7 +48,14 @@
   setupAiSettingsTabs();
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
   const graphicActions = $('graphicToolbar');
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.47';
+  graphicActions.style.alignItems='flex-start';
+  const graphicTitle=graphicActions.querySelector('strong'),graphicDetails=$('graphicDetails');
+  if(graphicTitle&&graphicDetails){
+    const titleGroup=document.createElement('span');titleGroup.className='graphic-title-group';
+    titleGroup.style.cssText='display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0';
+    titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
+  }
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.48';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -112,7 +119,7 @@
   const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki';
   queueLabel.append(queueCheck, queueText);
   const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.id='queueStart'; queueStart.textContent = 'Uruchom kolejkę';
-  const runNow = document.createElement('button'); runNow.type='button'; runNow.id='runGraphicNow'; runNow.textContent='Wykonaj od razu'; runNow.setAttribute('aria-pressed','false');
+  const runNow = document.createElement('button'); runNow.type='button'; runNow.id='runGraphicNow'; runNow.textContent='Wykonuj od razu'; runNow.setAttribute('aria-pressed','false');
   const queueStop = document.createElement('button');queueStop.type='button';queueStop.className='queue-stop';queueStop.textContent='Zatrzymaj po bieżącym';queueStop.hidden=true;
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
   graphicActions.insertBefore(queueLabel,$('uploadGraphic'));

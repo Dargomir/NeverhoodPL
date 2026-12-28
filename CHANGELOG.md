@@ -238,3 +238,7 @@
 - Added category-level graphics preview with side-by-side originals.
 - Added per-image and select-all category checkboxes for queue submission.
 
+## 0.3.48
+- Moved graphic metadata under the “Podgląd grafiki” title to keep controls on one aligned row.
+- Renamed the immediate-mode toggle to “Wykonuj od razu”.
+
