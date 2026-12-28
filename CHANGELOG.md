@@ -186,3 +186,13 @@
 - Added working Google Vertex AI Imagen 3 outpainting through local gcloud ADC authentication.
 - Uses the official masked outpainting request and keeps original graphics unchanged.
 
+## 0.3.37
+- Fixed Vertex ADC connection check so service-account JSON is not required.
+- Added visible status and error feedback for external image tests.
+- Reloads saved graphics provider settings before each external generation.
+
+## 0.3.38
+- Removed duplicate graphics settings save button.
+- Kept one global "Zapisz ustawienia AI" action and added outside-click save/close.
+- Graphics settings now show only "Sprawdź połączenie" inside the provider section.
+

@@ -657,6 +657,15 @@ def generate_vertex_outpaint(root, ident, raw, prompt, project, location):
     return save_graphic_layout(root,ident,"wide",result,ai=True,detail=True)
 
 
+def check_vertex_adc():
+    try:
+        token=subprocess.run(["gcloud","auth","application-default","print-access-token"],capture_output=True,text=True,timeout=30,check=True).stdout.strip()
+    except (FileNotFoundError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+        raise ApiError("Nie udało się pobrać tokenu ADC. Uruchom gcloud auth application-default login.") from exc
+    if not token: raise ApiError("gcloud nie zwróciło tokenu ADC.")
+    return {"ok":True,"message":"Lokalne poświadczenia ADC działają. Dostęp do modelu zostanie sprawdzony przy pierwszym renderze."}
+
+
 def clean_base_url(value: str) -> str:
     """Allow HTTPS endpoints or explicit HTTP loopback for local providers (e.g. Ollama)."""
     if not isinstance(value, str) or not value.strip():
@@ -1024,6 +1033,10 @@ class ReviewHandler(SimpleHTTPRequestHandler):
         if parts.path == "/api/replicate-check":
             if not self._local_origin(): return self._json(403,{"error":"Wymagany jest lokalny panel."})
             return self._json(200,check_replicate_token(self.headers.get("X-Replicate-Token","")))
+        if parts.path == "/api/vertex-check":
+            if not self._local_origin(): return self._json(403,{"error":"Wymagany jest lokalny panel."})
+            try:return self._json(200,check_vertex_adc())
+            except ApiError as exc:return self._json(400,{"error":str(exc)})
         if parts.path in ("/api/graphic-layout", "/api/graphic-ai", "/api/graphic-external", "/api/graphic-vertex"):
             if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
                 return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})
