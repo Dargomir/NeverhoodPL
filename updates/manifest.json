@@ -1,7 +1,7 @@
 {
-  "version": "0.3.19",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/d4019d79f0c49d9672ff9e9f06fc45dcdbe844d7/releases/NeverhoodPL-0.3.19-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/6a442ac6afb3f61b5189c6c9906db0b2d3647efa",
-  "sha256": "c0d00df214820fe30178e454e04277445078f84963b93b73be167410778addcd",
-  "notes": "Nazewnictwo akceptacji wariantu 4K ujednolicone."
+  "version": "0.3.20",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/50638723d42bfac90ec222a32c7628b1ca5649c3/releases/NeverhoodPL-0.3.20-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/76c05dd66d5cdc7d0d2f45f73e3ff9149e4686c1",
+  "sha256": "67596e1ad6efd15e4e85c7481d8c1cddaaf3d4faa6ac4c8006ac262658052bcb",
+  "notes": "BAT przechodzą na python, gdy py -3 nie działa; poprawiona instalacja AI."
 }
