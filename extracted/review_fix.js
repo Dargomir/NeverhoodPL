@@ -51,7 +51,6 @@
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
   const element4k = document.createElement('button');
-  const widescreen4k = document.createElement('button');
   const wideMethod = document.createElement('select');
   wideMethod.setAttribute('aria-label','Metoda rozszerzania 16:9');
   for (const [value,label] of [['wide_texture','Struktura (bez ComfyUI)'],['wide_detail','AI dwuetapowy'],['wide','AI szybki']]) {
@@ -59,13 +58,16 @@
   }
   wideMethod.value='wide_texture';
   element4k.textContent = 'Przeskaluj pod 4K';
-  widescreen4k.textContent = 'Przeskaluj pod 4K 16:9';
-  const external4k=document.createElement('button'); external4k.type='button'; external4k.textContent='Test zewnętrzne API'; external4k.title='Test 16:9 przez dostawcę wybranego w Ustawieniach AI → Grafiki. Niezależny od lokalnej metody 16:9.';
+  const element4kInfo=document.createElement('small');element4kInfo.className='note';element4kInfo.textContent='PC — Real-ESRGAN x4plus';
+  const external4k=document.createElement('button'); external4k.type='button'; external4k.title='Rozszerzenie 16:9 przez dostawcę wybranego w Ustawieniach AI → Grafiki.';
+  const external4kInfo=document.createElement('small');external4kInfo.className='note';
+  const updateExternalLabel=()=>{const provider=graphicConfig.provider==='replicate'?'Replicate FLUX Fill Pro':'Google Vertex AI — Gemini 3.1 Flash Image';external4k.textContent='Przeskaluj pod 4K 16:9 — API: '+provider;external4kInfo.textContent='Zewnętrzne API — '+provider};
+  updateExternalLabel();
   element4k.title = 'Wymiary oryginalnego elementu × 4,5; przezroczystość zachowana';
-  widescreen4k.title = '3840 × 2160: rozszerz wybraną metodą';
   graphicActions.insertBefore(element4k, $('uploadGraphic'));
-  graphicActions.insertBefore(widescreen4k, $('uploadGraphic'));
+  graphicActions.insertBefore(element4kInfo, $('uploadGraphic'));
   graphicActions.insertBefore(external4k, $('uploadGraphic'));
+  graphicActions.insertBefore(external4kInfo, $('uploadGraphic'));
   graphicActions.insertBefore(wideMethod, $('uploadGraphic'));
   $('uploadGraphic').textContent = 'Wgraj własną grafikę';
   const layoutInfo = document.createElement('div');
@@ -108,7 +110,7 @@
   const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.id='queueStart'; queueStart.textContent = 'Uruchom kolejkę 16:9';
   const queueStop = document.createElement('button');queueStop.type='button';queueStop.className='queue-stop';queueStop.textContent='Zatrzymaj po bieżącym';queueStop.hidden=true;
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
-  graphicActions.insertBefore(queueLabel,widescreen4k);
+  graphicActions.insertBefore(queueLabel,element4k);
   $('queueHeader').append(queueStart,queueStop,queueInfo);
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
@@ -301,7 +303,7 @@
   };
   const setLayoutButtons = enabled => {
     sourceUsable=!!enabled;
-    element4k.disabled = widescreen4k.disabled = external4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
+    element4k.disabled = external4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
     syncRetry();
   };
   const kindOfVersion = file => file.includes('_wide_ai_texture_')?'wide_texture':file.includes('_wide_ai_detail_')?'wide_detail':file.includes('_wide_')?'wide':'element';
@@ -409,7 +411,6 @@
     }
   }
   element4k.onclick = () => createLayout('element');
-  widescreen4k.onclick = () => createLayout(wideKind(wideMethod.value));
   const externalMessages=new Map();
   external4k.onclick = async () => {
     const item=selected,image=$('graphicImage');
@@ -421,10 +422,10 @@
     const report=message=>{externalMessages.set(id,message);if(visible())layoutInfo.textContent=message};
     runningLayouts.add(id);setLayoutButtons(false);syncQueue();
     layoutProgress.hidden=false;layoutProgress.removeAttribute('value');
-    external4k.textContent='Trwa test API…';
+    external4k.textContent='Trwa generowanie przez API…';
     report('Przygotowanie testu zewnętrznego API…');
     try{
-      graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')};migrateVertexSettings();
+      graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')};migrateVertexSettings();updateExternalLabel();
       const vertex=graphicConfig.provider==='vertex';
       const provider=vertex?'Google Vertex AI / Nano Banana 2':'Replicate / FLUX Fill';
       if(vertex&&!graphicConfig.projectId)throw Error('Podaj Google Cloud Project ID w ustawieniach Grafik.');
@@ -444,7 +445,7 @@
       report(provider+': zapisano '+result.width+' × '+result.height+' px. Oryginał zachowany.');
     }catch(error){report('Test zewnętrznego API — błąd: '+(error.message||String(error)))}
     finally{
-      runningLayouts.delete(id);queueStages.delete(id);external4k.textContent='Test zewnętrzne API';
+      runningLayouts.delete(id);queueStages.delete(id);updateExternalLabel();
       if(visible()){layoutProgress.hidden=true;layoutProgress.value=0;}
       setLayoutButtons(mode.startsWith('graphics')&&!image.hidden&&image.complete&&!!image.naturalWidth);syncQueue();
     }

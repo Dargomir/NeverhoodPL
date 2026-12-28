@@ -1,3 +1,8 @@
+## 0.3.42
+- Removed the separate local 16:9 button.
+- Renamed the external 16:9 action to show API and model name.
+- Added visible engine/model labels for 4K and 16:9 processing.
+
 ## 0.3.41
 - Replace discontinued Imagen endpoint with Gemini 3.1 Flash Image (Nano Banana 2).
 - Migrate legacy European region settings to the EU multi-region endpoint.
