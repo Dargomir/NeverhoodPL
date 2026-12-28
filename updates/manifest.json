@@ -1,7 +1,7 @@
 {
-  "version": "0.3.43",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/52a8148a022f139eb4da2ce28021b0cd54517d93/releases/NeverhoodPL-0.3.43-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/0d234c55a6cca914c5e8cc1bbe34c48cdaf421a9",
-  "sha256": "8264e12a10a283e334f75097d27178d240be2e4ebcc002912c9797c1a3fa2adf",
-  "notes": "Selectable PC/API graphics workflow and drag-and-drop queue ordering."
+  "version": "0.3.44",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/8d651c10e08cabefab42d36d2904bcf958cb8789/releases/NeverhoodPL-0.3.44-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/b387c0c8eccecabe5c02a0dbe5455d657870ce09",
+  "sha256": "b6b59acad033b88a4837d51e08af5430f057eb7afd1f421de4799adfd79bcdec",
+  "notes": "Bulk queue selection, output/method controls, Q shortcut and external two-stage option."
 }
