@@ -50,7 +50,7 @@
   const queueCheck = document.createElement('input'); queueCheck.type = 'checkbox';
   const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki 16:9';
   queueLabel.append(queueCheck, queueText);
-  const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.textContent = 'Uruchom kolejkę 16:9';
+  const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.id='queueStart'; queueStart.textContent = 'Uruchom kolejkę 16:9';
   const queueStop = document.createElement('button');queueStop.type='button';queueStop.className='queue-stop';queueStop.textContent='Zatrzymaj po bieżącym';queueStop.hidden=true;
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
   graphicActions.insertBefore(queueLabel,widescreen4k);
@@ -68,16 +68,17 @@
   const approve4k = document.createElement('button'); approve4k.textContent = 'Zatwierdź wersję 4K'; approve4k.className='primary';approve4k.disabled = true;
   approve4k.onclick = () => {
     if (!selected || !versions4k.value) return;
-    updateEdit(selected.id, {hd_graphic: versions4k.value});
+    updateEdit(selected.id, {hd_graphic: versions4k.value,status:'gotowe',no_change:'false',no_change_previous:null,approval_state:'approved'});
+    $('status').value='gotowe';refreshAI();
     approve4k.textContent = '✓ Zatwierdzona wersja 4K';
-    approve4k.disabled = true;
-    updateVersionMenu();
+    approve4k.disabled = true;approve4k.className='primary is-done';
+    syncItemApproval();updateVersionMenu();
     rebuild();
   };
   const syncApproval = () => {
-    const approved = selected && current(selected).hd_graphic === versions4k.value && versions4k.value;
+    const approved = selected && current(selected).status==='gotowe' && current(selected).hd_graphic === versions4k.value && versions4k.value;
     approve4k.textContent = approved ? '✓ Zatwierdzona wersja 4K' : 'Zatwierdź wersję 4K';
-    approve4k.disabled = !!approved || !versions4k.value;
+    approve4k.disabled = !!approved || !versions4k.value;approve4k.className='primary'+(approved?' is-done':'');syncItemApproval();
     syncRetry();
   };
   const compare = document.createElement('div');
@@ -160,7 +161,7 @@
     queueCheck.disabled = !item || queueActive === item.id;
     wideMethod.disabled = !item || queueActive === item.id || runningLayouts.has(item.id);
     queueStart.disabled = queueRunning || runningLayouts.size > 0 || !pendingQueue().length;
-    const waiting=pendingQueue().filter(x=>x.id!==queueActive).length;
+    const waiting=pendingQueue().filter(x=>x.id!==queueActive).length;$('tabQueueCount').textContent=waiting+' w kolejce';
     queueStart.textContent = queueRunning ? `Kolejka pracuje (${waiting})` : `Uruchom kolejkę 16:9 (${waiting})`;
     queueStop.hidden=!queueRunning;queueStop.disabled=stopRequested;
     queueInfo.textContent = queueMessage;
@@ -265,7 +266,7 @@
         try {
           const response=await fetch('/api/graphic-discard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,file})});
           let data;try{data=await response.json();}catch{throw Error('Serwer nie obsługuje usuwania wersji. Zamknij wszystkie poprzednie instancje i uruchom start_review.bat.');}if(response.status===404)throw Error('Nieznany endpoint: prawdopodobnie działa starsza instancja. Zamknij wszystkie okna serwera Neverhood PL i uruchom start_review.bat.');if(!response.ok||data.ok!==true)throw Error(data.error||'Nie udało się usunąć wersji.');
-          if(current({id}).hd_graphic===file)updateEdit(id,{hd_graphic:''});
+          if(current({id}).hd_graphic===file){const old=current({id});updateEdit(id,{hd_graphic:'',approval_state:'reopened',...(old.status==='gotowe'?{status:'do_przegladu',no_change:'false'}:{})});if(selected?.id===id){$('status').value=current(selected).status;refreshAI();}}
           if(selected?.id===id && mode.startsWith('graphics')){
             const remaining=Array.isArray(data.files)?data.files:Array.from(versions4k.options).map(o=>o.value).filter(f=>f!==file);
             renderLayouts(id,remaining,versions4k.value===file?'':versions4k.value);
@@ -370,7 +371,16 @@
     }catch(error){if(selected?.id===id)layoutInfo.textContent=error.message;}
   };
   setLayoutButtons(false);
+  for(const item of graphicsItems()){const v=current(item);if(v.hd_graphic&&!v.approval_state&&!isDone(v.status))updateEdit(v.id,{status:'gotowe',approval_state:'approved',no_change:'false'});}
   const updateProgress = () => {
+    for(const [tab,kind] of [['tabText','texts'],['tabAudio','audio'],['tabGraphics','graphics_all'],['tabVideo','videos']]){
+      const category=d[kind]||[],total=category.length,complete=category.filter(x=>isDone(current(x).status)).length;
+      const ratio=total?complete*100/total:0,rounded=ratio===100?100:Math.floor(ratio*10)/10;
+      $(tab+'Percent').textContent=(kind==='videos'&&!total&&!videoCatalogLoaded?'—':String(rounded)+'%');
+      $(tab).style.backgroundImage='linear-gradient(to right, #30583e 0%, #30583e '+ratio+'%, transparent '+ratio+'%, transparent 100%)';
+      $(tab).classList.toggle('complete',total>0&&complete===total);
+      $(tab).title=complete+' / '+total+' ukończone';
+    }
     const items = d[mode].map(current);
     const done = items.filter(item => isDone(item.status)).length;
     const unchanged = items.filter(item => item.status === 'gotowe_bez_zmian').length;
@@ -382,13 +392,13 @@
   function refreshQueueRow(id){
     const parts=queueRows.get(id);if(!parts)return;
     const item=current(parts.item),state=jobState(item);
-    parts.row.className='queue-job '+state+(selected?.id===id?' active':'');
-    parts.state.textContent=jobLabels[state];
+    parts.row.className='queue-job '+state+(selected?.id===id?' active':'')+(item.status==='gotowe'?' row-done':item.status==='gotowe_bez_zmian'?' row-no-change':'');
+    parts.state.textContent=isDone(item.status)?(item.status==='gotowe_bez_zmian'?'Bez zmian':'Zatwierdzone'):jobLabels[state];
     parts.method.textContent=methodLabel(item.hd_queue_method)+(item.width&&item.height?` · ${item.width} × ${item.height}`:'');
     parts.approval.textContent=item.hd_graphic?(item.hd_queue_last_file&&item.hd_queue_last_file!==item.hd_graphic?'✓ Zatwierdzono wcześniejszą wersję':'✓ Wersja zatwierdzona'):'';
     parts.approval.hidden=!item.hd_graphic;
     const stage=state==='running'?(queueStages.get(id)||'Przygotowanie…'):state==='error'?(item.hd_queue_error||'Poprzednie generowanie przerwane; można ponowić.'):state==='done'?'Gotowy do obejrzenia i zatwierdzenia':'Oczekuje na uruchomienie';
-    parts.phase.textContent=stage;
+    parts.phase.textContent=isDone(item.status)&&state==='done'?'Gotowe do wykorzystania':stage;
     parts.progress.hidden=state!=='running';
     const match=stage.match(/^(\d+)\/(\d+)/);
     if(match){parts.progress.max=Number(match[2]);parts.progress.value=Math.max(0,Number(match[1])-1);}
@@ -445,7 +455,7 @@
   }
 
   // Local video catalog: source clips are never uploaded.
-  let videoGroups={},videoBusy=false,videoReady=false,videoActive='',videoRequest=0;
+  let videoGroups={},videoBusy=false,videoReady=false,videoActive='',videoRequest=0; let videoCatalogLoaded=false;
   try{videoGroups=JSON.parse(localStorage.getItem('neverhoodpl-video-groups-v1')||'{}')||{}}catch{}
   const videoExpanded=new Set();
   async function videoFetch(path,body){
@@ -454,7 +464,7 @@
   }
   async function loadVideos(){
     const data=await videoFetch('/api/video-index');
-    d.videos=data.items||[];videoReady=data.ffmpeg;
+    d.videos=data.items||[];videoReady=data.ffmpeg;videoCatalogLoaded=true;
     for(const item of d.videos)ids.add(item.id);
   }
   $('tabVideo').onclick=async()=>{
@@ -471,22 +481,54 @@
       group.className='resolution-group';body.className='resolution-items';
       label.textContent=prefix;name.className='video-group-name';name.placeholder='Nazwa robocza';name.value=videoGroups[prefix]||'';name.setAttribute('aria-label','Nazwa grupy '+prefix);name.onclick=e=>e.stopPropagation();name.onkeydown=e=>e.stopPropagation();name.oninput=()=>{videoGroups[prefix]=name.value;try{localStorage.setItem('neverhoodpl-video-groups-v1',JSON.stringify(videoGroups))}catch{}};
       count.textContent=items.length===totals.get(prefix)?String(items.length):items.length+' / '+totals.get(prefix);head.append(label,name,count);
-      for(const item of items){const x=current(item),b=document.createElement('button');b.textContent=(isDone(x.status)?'✓ ':'')+x.name.replace(/[.]smk$/i,'')+' · '+x.duration_seconds+' s';b.title=x.name;b.className=(selected?.id===x.id?'active ':'')+(isDone(x.status)?'row-done':'');b.onclick=()=>open(item);body.append(b);filtered.push(item)}
+      for(const item of items){const x=current(item),b=document.createElement('button');b.textContent=(isDone(x.status)?'✓ ':'')+x.name.replace(/[.]smk$/i,'')+' · '+x.duration_seconds+' s'+(isDone(x.status)?' | '+statusLabel(x.status):'');b.title=x.name;b.className=(selected?.id===x.id?'active ':'')+(x.status==='gotowe_bez_zmian'?'row-no-change':x.status==='gotowe'?'row-done':'');b.onclick=()=>open(item);body.append(b);filtered.push(item)}
       group.append(head,body);group.open=!!q||!!f||videoExpanded.has(prefix)||items.some(x=>x.id===selected?.id);group.ontoggle=()=>{if(group.isConnected!==false&&!q&&!f){if(group.open)videoExpanded.add(prefix);else videoExpanded.delete(prefix)}};$('list').append(group)
     }
   }
   function videoSetSrc(el,path){el.pause();if(path)el.src=path;else el.removeAttribute('src');el.load()}
   function openVideo(item,preferred=''){
-    const x=d.videos.find(v=>v.id===item.id)||item;
+    const x=d.videos.find(v=>v.id===item.id)||item;const approved=current(item).approved_video;
     $('title').textContent=x.name;$('meta').textContent=x.prefix+' · '+x.width+' × '+x.height+' px · '+x.duration_seconds+' s · '+x.fps.toFixed(2)+' fps · '+x.frames+' klatek';
     $('videoOriginalLabel').textContent='Oryginał ('+x.width+' × '+x.height+' px)';
     videoSetSrc($('videoOriginal'),x.preview);const sel=$('videoVersions');sel.replaceChildren();
-    for(const [i,v] of [...(x.versions||[])].reverse().entries()){const o=document.createElement('option');o.value=v.file;o.textContent='Wersja '+(i+1)+' · '+v.label;sel.append(o)}
-    sel.value=preferred||(x.versions?.[0]?.file||'');videoSetSrc($('videoResult'),sel.value);sel.disabled=!x.versions?.length;
+    for(const [i,v] of [...(x.versions||[])].reverse().entries()){const o=document.createElement('option');o.value=v.file;o.textContent=(approved===v.file?'✓ ':'')+'Wersja '+(i+1)+' · '+v.label;sel.append(o)}
+    sel.value=preferred||(x.versions?.some(v=>v.file===approved)?approved:x.versions?.[0]?.file||'');videoSetSrc($('videoResult'),sel.value);sel.disabled=!x.versions?.length;
     $('videoInfo').textContent=videoBusy?(videoActive===x.name?'Przetwarzanie…':'Inny film jest przetwarzany.'):(videoReady?(x.preview?'Gotowy podgląd.':'Przygotuj podgląd MP4, aby odtworzyć SMK.'):'Zainstaluj FFmpeg, aby odtwarzać i skalować filmy.');
-    $('videoProgress').hidden=!videoBusy;for(const id of ['videoPrepare','videoWide','videoAI'])$(id).disabled=videoBusy||!videoReady;$('videoInstall').hidden=videoReady;$('videoInstall').disabled=videoBusy;
+    $('videoProgress').hidden=!videoBusy;for(const id of ['videoPrepare','videoWide','videoAI'])$(id).disabled=videoBusy||!videoReady;$('videoInstall').hidden=videoReady;$('videoInstall').disabled=videoBusy;syncVideoApproval();
   }
-  $('videoVersions').onchange=()=>videoSetSrc($('videoResult'),$('videoVersions').value);
+  function videoCompleteChoice(item,file){
+    if(!item||!file)return false;
+    const match=file.match(/-(full|[0-9]+)s-[a-f0-9]+[.]mp4$/i);
+    return !!match&&(match[1]==='full'||Number(match[1])>=Number(item.duration_seconds));
+  }
+  function syncVideoApproval(){
+    const item=mode==='videos'&&selected?current(selected):null,file=$('videoVersions').value;
+    const approved=!!item&&item.status==='gotowe'&&item.approved_video===file&&!!file;
+    const button=$('videoApprove');button.disabled=approved||videoBusy||!videoCompleteChoice(item,file);
+    button.className='primary'+(approved?' is-done':'');
+    button.textContent=approved?'✓ Zatwierdzono wideo':'Zatwierdź wersję';
+    button.title=file&&!videoCompleteChoice(item,file)?'To tylko próbka. Aby zakończyć plik, zatwierdź wersję całego filmu.':'';$('videoApprovalNote').textContent=button.title;
+    syncItemApproval();
+  }
+  $('videoApprove').onclick=()=>{
+    if(mode!=='videos'||!selected||$('videoApprove').disabled)return;
+    const file=$('videoVersions').value, item=selected;
+    updateEdit(item.id,{approved_video:file,status:'gotowe',approval_state:'approved',no_change:'false',no_change_previous:null});
+    $('status').value='gotowe';refreshAI();rebuild();openVideo(item,file);
+  };
+  $('videoVersions').onchange=()=>{videoSetSrc($('videoResult'),$('videoVersions').value);syncVideoApproval();};
+  function syncItemApproval(){
+    const button=$('approveItem'),item=selected&&current(selected);
+    let target=mode.startsWith('graphics')?approve4k:mode==='videos'?$('videoApprove'):$('approveTranslation');
+    const done=!!item&&isDone(item.status)&&!!target.disabled;
+    button.disabled=!item||!!target.disabled;
+    button.className='primary'+(done?' is-done':'');
+    button.textContent=done?'✓ Gotowe':'Zatwierdź';
+    button.title=mode==='videos'?$('videoApprove').title||'':'';
+  }
+  $('approveItem').onclick=()=>{if(!$('approveItem').disabled)(mode.startsWith('graphics')?approve4k:mode==='videos'?$('videoApprove'):$('approveTranslation')).onclick()};
+  const originalRefreshAI=refreshAI;
+  refreshAI=function(){originalRefreshAI();if(mode.startsWith('graphics')){const v=selected&&current(selected);const approved=v&&v.status==='gotowe'&&v.hd_graphic===versions4k.value&&versions4k.value;approve4k.disabled=!!approved||!versions4k.value;approve4k.className='primary'+(approved?' is-done':'');}else if(mode==='videos')syncVideoApproval();syncItemApproval();updateProgress();};
   async function runVideo(method){
     if(mode!=='videos'||!selected||videoBusy)return;
     const item=selected,req=++videoRequest;videoBusy=true;videoActive=item.name;openVideo(item);
@@ -507,8 +549,8 @@
       filtered.forEach((item,index) => {
         const v=current(item), row=rows[index]; if(!row) return;
         const state=queueActive===v.id?'running':v.hd_queue?(v.hd_queue_state==='error'?'error':'queued'):v.hd_queue_state;
-        const label={queued:' · 16:9 w kolejce',running:' · 16:9 trwa',error:' · 16:9 błąd',done:' · 16:9 wygenerowano'}[state];
-        if(label) {row.textContent+=label;row.style.borderLeft=`4px solid ${state==='done'?'#65ae82':state==='error'?'#d97575':'#c6a066'}`;}
+        const label=isDone(v.status)?'':({queued:' · 16:9 w kolejce',running:' · 16:9 trwa',error:' · 16:9 błąd',done:' · 16:9 wygenerowano'}[state]);
+        if(label) {row.textContent+=label;row.style.borderLeft=`4px solid ${isDone(v.status)?'#76be8f':state==='done'?'#c6a066':state==='error'?'#d97575':'#c6a066'}`;}
         const key=resolutionKey(item);
         if(!groups.has(key))groups.set(key,[]);
         groups.get(key).push({item,row});
@@ -532,7 +574,7 @@
       filtered=ordered;
     }
     updateProgress();
-    syncQueue();
+    syncQueue();syncItemApproval();
   };
   $('search').oninput=rebuild;$('filter').onchange=rebuild;
   const originalOpen = open;

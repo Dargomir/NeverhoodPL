@@ -1,3 +1,9 @@
+## 0.3.31
+- Unified approval for text, audio, graphics and full video versions; green completed rows.
+- Per-category percentage and proportional tab fill, red queue launch button and queue count.
+- Recover existing approved graphic statuses; revert completion on deletion of approved version.
+- Default video output 3840 x 2160.
+
 ## 0.3.30
 - Video catalog with prefix groups, editable local names, SMK metadata and on-demand MP4 previews.
 - Short 16:9 video test at 1080p/2160p; optional Real-ESRGAN per frame.
