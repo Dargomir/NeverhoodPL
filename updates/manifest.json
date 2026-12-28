@@ -1,7 +1,7 @@
 {
-  "version": "0.3.32",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/a43985ea7fe72a461e824dbe03dc796474b6e749/releases/NeverhoodPL-0.3.32-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/70060ca505f8dd3407b0d3ebd79adf85eb5fa511",
-  "sha256": "3b85741cc9939f32694bb7027cabfc31449a6a712c660f7d58e55bb087f8fa8a",
-  "notes": "Opt-in Replicate FLUX Fill outpainting test with free-run eligibility."
+  "version": "0.3.33",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/4343608b0daec96f4982ba553354824c3d02471b/releases/NeverhoodPL-0.3.33-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/0b0bb2a2b6821c16a18948cffcf73fa0d6e53a44",
+  "sha256": "88588cd1d8738eb6b1c5005b233e87dd4db07cdbc1eda3fa6989a68e878f6ce2",
+  "notes": "Separate AI settings tabs for text, graphics and video."
 }
