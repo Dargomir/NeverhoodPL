@@ -1,7 +1,7 @@
 {
-  "version": "0.3.35",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/9c6e278413ef89ef8044938a2a3c0ccde07b6bd2/releases/NeverhoodPL-0.3.35-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/aaebaf3422f15c02c83d9ba9b7204bb38afadac1",
-  "sha256": "8fb96688ec15dd6066edb441cb11a37526a2bb003e5da7b9442c206c087e4902",
-  "notes": "Added Google Vertex AI / Imagen 3 graphics provider settings."
+  "version": "0.3.36",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/c41fd8b35bd43874a57de25bfd66efa74b083feb/releases/NeverhoodPL-0.3.36-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/0f07635ba2771cda7d738eea582100f44831f525",
+  "sha256": "a6b383024a324c613670b8680a3a7af4cfc3eee4cf8e08a54f7f24df1d580fbf",
+  "notes": "Working Vertex Imagen 3 masked outpainting using local gcloud ADC."
 }
