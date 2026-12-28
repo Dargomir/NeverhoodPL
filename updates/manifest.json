@@ -2,6 +2,6 @@
   "version": "0.3.22",
   "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/a62cd98750478a8efa6707c6933a034f78928365/releases/NeverhoodPL-0.3.22-update.zip",
   "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/18f73ccb6ffc70ea778dc82f318119bf62ac5f3f",
-  "sha256": "24f6be13f75ab10fba5ba8297a5278777be396e22c3af05b61a5ae916bfc52f",
+  "sha256": "24f6be13f75ab10fba5baa8297a5278777be396e22c3af05b61a5ae916bfc52f",
   "notes": "Naprawiono rozpakowywanie archiwum ComfyUI .7z przez 7-Zip."
 }
