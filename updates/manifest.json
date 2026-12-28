@@ -1,7 +1,7 @@
 {
-  "version": "0.3.30",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/249ec8f9cfa2bfb6f4193890e0c64210efa17246/releases/NeverhoodPL-0.3.30-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/dc62b9ce3a1b6053ffddd03e3c4d00aaa0cbc86e",
-  "sha256": "9ebacb0bf74ca93907606f2cd8f02261ec72a474c60b680ea6a03b154acdb6a2",
-  "notes": "Local video catalog, test MP4 conversion and feathered panorama seams."
+  "version": "0.3.31",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/02fff06112068c332f66ba0f58b60b2c8a486a2d/releases/NeverhoodPL-0.3.31-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/f727fb1facc83dbe6d0adcd209d1b39f813bcda2",
+  "sha256": "3e710317df0298ca61d0f06a6755a4c30ab58004c5d56b49ee4190fae8412f7a",
+  "notes": "Unified approvals, green completed rows, tab completion percentages and 4K video default."
 }
