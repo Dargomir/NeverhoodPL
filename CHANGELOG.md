@@ -270,3 +270,6 @@
 ## 0.3.57
 - Added checkboxes to graphics category headers and a global “Zaznacz wszystkie kategorie” control.
 
+## 0.3.58
+- Fully completed categories now always take precedence over queue state: green color and checked category checkbox.
+

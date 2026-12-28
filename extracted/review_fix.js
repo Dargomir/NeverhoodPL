@@ -56,7 +56,7 @@
     graphicDetails.style.whiteSpace='normal';graphicDetails.style.lineHeight='1.25';
     titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
   }
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.57';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.58';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -823,8 +823,9 @@
          categoryCheck.onchange=event=>{event.stopPropagation();for(const entry of entries){categoryCheck.checked?queueSelected.add(entry.item.id):queueSelected.delete(entry.item.id);}categorySelection.clear();for(const entry of entries)if(categoryCheck.checked)categorySelection.add(entry.item.id);};
         label.textContent=key==='unknown'?'Nieznana rozdzielczość':key.replace('x',' × ')+' px';
         count.textContent=entries.length===totals.get(key)?String(entries.length):`${entries.length} / ${totals.get(key)}`;
-         const categoryAccepted=entries.length>0&&entries.every(entry=>{const value=current(entry);return value.status==='gotowe_bez_zmian'||(value.status==='gotowe'&&!!(value.approval_state==='approved'||value.hd_graphic||value.approved_video));});
+         const categoryAccepted=entries.length>0&&entries.every(entry=>isDone(current(entry).status));
          const categoryQueued=entries.some(entry=>{const value=current(entry);return !!value.hd_queue||!!value.hd_queue_method||['queued','running','error'].includes(value.hd_queue_state)||jobState(value)==='queued';});
+         categoryCheck.checked=categoryAccepted||entries.every(entry=>queueSelected.has(entry.item.id));
          const acceptedMark=document.createElement('span');acceptedMark.className='category-accepted';acceptedMark.textContent=categoryAccepted?'✓':'';acceptedMark.title=categoryAccepted?'Wszystkie elementy kategorii zaakceptowane':'';acceptedMark.style.cssText='margin-left:10px;color:#76be8f;font-weight:800';
          summary.append(categoryCheck,label,count,acceptedMark);
          if(categoryAccepted)summary.classList.add('category-complete');
