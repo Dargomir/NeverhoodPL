@@ -111,7 +111,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(canvas.size,(1024,576))
         self.assertEqual(canvas.getpixel((512,288)),(*image.getpixel((384,288)),255))
         self.assertEqual(canvas.getpixel((0,288))[3],0)
-        self.assertNotEqual(canvas.getpixel((0,288))[:3],canvas.getpixel((64,288))[:3])
+        self.assertEqual(canvas.getpixel((127,288))[:3],image.getpixel((0,288)))
         graph=s.outpaint_workflow('example.png',768,576,'natural extension',7)
         self.assertIn('natural extension',graph['4']['inputs']['text'])
         self.assertIn('surface texture',graph['4']['inputs']['text'])
@@ -191,6 +191,45 @@ class ProviderTests(unittest.TestCase):
             trash=list((root.parent/'graphics_4k_trash').glob('*.png'))
             self.assertEqual(len(trash),1)
             self.assertEqual(trash[0].read_bytes(),data.getvalue())
+
+    def test_discard_windows_file_lock(self):
+        from PIL import Image
+        data=io.BytesIO();Image.new('RGB',(16,8)).save(data,'PNG')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'extracted';root.mkdir()
+            first=s.save_graphic_layout(root,'TEST','wide',self._wide_png(),ai=True,texture=True)
+            second=s.save_graphic_layout(root,'TEST','element',data.getvalue())
+            with patch.object(Path,'rename',side_effect=PermissionError('locked')):
+                result=s.discard_graphic_layout(root,'TEST',first['file'])
+            self.assertFalse(result['moved'])
+            self.assertEqual(result['files'],[second['file']])
+            self.assertTrue((root/first['file']).exists())
+            self.assertEqual(s.list_graphic_layouts(root,'TEST'),[second['file']])
+            self.assertTrue(s.discard_graphic_layout(root,'TEST',first['file'])['ok'])
+
+    @staticmethod
+    def _wide_png():
+        from PIL import Image
+        buf=io.BytesIO();Image.new('RGB',(3840,2160),(10,20,30)).save(buf,'PNG')
+        return buf.getvalue()
+
+    def test_texture_panorama_no_comfy_and_preserved_center(self):
+        from PIL import Image,ImageDraw
+        source=Image.new('RGB',(160,120),(186,145,112))
+        ImageDraw.Draw(source).rectangle((31,24,128,95),fill=(0,0,0))
+        for x in range(0,160,6):
+            ImageDraw.Draw(source).point((x,8),fill=(197,155,122))
+        canvas=s.texture_canvas(source,(214,120),seed=7)
+        self.assertEqual(canvas.crop((27,0,187,120)).tobytes(),source.tobytes())
+        self.assertGreater(min(canvas.crop((0,0,27,120)).convert('L').getdata()),100)
+        self.assertGreater(min(canvas.crop((187,0,214,120)).convert('L').getdata()),100)
+        def fake_upscale(exe,image,size,rgba=False):
+            return image.convert('RGB').resize(size,Image.Resampling.NEAREST)
+        with patch.object(s,'run_inpaint') as inpaint,patch.object(s,'upscale_esrgan',side_effect=fake_upscale):
+            result=s.generate_texture_panorama(source,Path('mock'),lambda _:None)
+        inpaint.assert_not_called()
+        self.assertEqual(result.size,(3840,2160))
+        self.assertEqual(result.crop((480,0,3360,2160)).tobytes(),source.resize((2880,2160),Image.Resampling.NEAREST).tobytes())
 
 
 if __name__ == '__main__':unittest.main()

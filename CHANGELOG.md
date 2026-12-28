@@ -1,5 +1,11 @@
 # Changelog Neverhood PL
 
+## 0.3.28
+- Jedna zakładka Grafiki, rozwijane grupy według oryginalnej rozdzielczości z licznikami; 640 × 480 na początku.
+- Globalny przycisk kolejki 16:9 w górnym pasku.
+- Domyślna metoda Struktura: zachowawcza synteza tekstury tylko na bokach, bez generowania ComfyUI; zachowanie niezależnie skalowanego środka. Tryby AI korzystają z tekstury zamiast lustrzanego odbicia i niższego denoise.
+- Usuwanie wersji aktualizuje listę od razu; trwałe wykluczenie wersji także przy blokadzie pliku przez Windows, z komunikatem przy dropdownie.
+
 ## 0.3.27
 - Przeorganizowano widok grafik: status przy nazwie, brak pól tłumaczeniowych, lupy nad obrazami, kolejka między trybami skalowania, większe odstępy.
 - Ponowne generowanie z zachowaniem historii, menu wersji z usuwaniem pojedynczych wyników i lokalnym koszem odzyskiwania.

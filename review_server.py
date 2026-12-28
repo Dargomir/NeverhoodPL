@@ -51,7 +51,7 @@ def graphic_layout_id(value):
     return value
 
 
-def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False):
+def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False, texture=False):
     ident = graphic_layout_id(ident)
     if mode not in ("element", "wide"):
         raise ApiError("Niepoprawny tryb grafiki.")
@@ -64,10 +64,26 @@ def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False):
         raise ApiError("Tryb panoramiczny wymaga 3840 × 2160.")
     target = root / "graphics_4k"
     target.mkdir(exist_ok=True)
-    name = f"{ident}_{mode}_{'ai_' if ai else ''}{'detail_' if detail else ''}{uuid.uuid4().hex[:12]}.png"
+    name = f"{ident}_{mode}_{'ai_' if ai else ''}{'texture_' if texture else 'detail_' if detail else ''}{uuid.uuid4().hex[:12]}.png"
     with (target / name).open("xb") as output:
         output.write(raw)
     return {"file": f"graphics_4k/{name}", "width": width, "height": height}
+
+
+def graphic_version_pattern(ident):
+    return re.compile(rf"{re.escape(ident)}_(?:element|wide)_(?:ai_)?(?:(?:detail|texture)_)?[0-9a-f]{{12}}\.png")
+
+
+def discard_marker(root, filename):
+    return root/"graphics_4k"/".discarded"/filename
+
+
+def list_graphic_layouts(root, ident):
+    pattern=graphic_version_pattern(ident)
+    folder=root/"graphics_4k"
+    files=(p for p in folder.glob(f"{ident}_*.png") if p.is_file() and pattern.fullmatch(p.name)
+           and not discard_marker(root,p.name).exists())
+    return [f"graphics_4k/{p.name}" for p in sorted(files,key=lambda p:p.stat().st_mtime,reverse=True)]
 
 
 def discard_graphic_layout(root, ident, relative):
@@ -75,17 +91,28 @@ def discard_graphic_layout(root, ident, relative):
     Keep the file in a local recovery folder outside the served tree.
     """
     ident = graphic_layout_id(ident)
-    if not isinstance(relative,str) or not re.fullmatch(
-            rf"graphics_4k/{re.escape(ident)}_(?:element|wide)_(?:ai_)?(?:detail_)?[0-9a-f]{{12}}\.png", relative):
+    if not isinstance(relative,str) or not relative.startswith("graphics_4k/") or not graphic_version_pattern(ident).fullmatch(relative[len("graphics_4k/"):]):
         raise ApiError("Niepoprawna ścieżka wersji grafiki.")
     source = root / relative
+    marker=discard_marker(root,source.name)
+    if marker.is_file():
+        return {"ok":True,"file":relative,"files":list_graphic_layouts(root,ident)}
     if not source.is_file() or source.is_symlink() or source.resolve().parent != (root/"graphics_4k").resolve():
         raise ApiError("Nie znaleziono tej wersji grafiki.")
-    trash = root.parent / "graphics_4k_trash"
-    trash.mkdir(exist_ok=True)
-    destination = trash / f"{uuid.uuid4().hex}_{source.name}"
-    source.rename(destination)
-    return {"ok": True, "file": relative}
+    marker.parent.mkdir(exist_ok=True)
+    marker.touch(exist_ok=True)
+    moved=False
+    try:
+        trash = root.parent / "graphics_4k_trash"
+        trash.mkdir(exist_ok=True)
+        destination = trash / f"{uuid.uuid4().hex}_{source.name}"
+        source.rename(destination)
+        moved=True
+    except OSError:
+        # Windows can hold the preview open. Persist the exclusion even then;
+        # keep the PNG in place so it can still be recovered.
+        pass
+    return {"ok": True, "file": relative, "moved":moved,"files":list_graphic_layouts(root,ident)}
 
 
 # Generic local image processing. No remote image service is used.
@@ -206,30 +233,92 @@ def comfy_request(path, data=None, content_type="application/json", timeout=30, 
     return raw
 
 
+def texture_strip(source, width, left, rng):
+    """Small, low-contrast, color-matched texture samples; never reflect a full object."""
+    from PIL import Image, ImageStat, ImageFilter, ImageChops
+    w,h=source.size
+    size=min(36,w,h)
+    edge=source.crop((0 if left else w-1,0,1 if left else w,h))
+    sample_width=min(12,w)
+    band=source.crop((0 if left else w-sample_width,0,sample_width if left else w,h))
+    colors=band.resize((1,h),Image.Resampling.BOX).filter(ImageFilter.GaussianBlur(8))
+    strip=colors.resize((width,h),Image.Resampling.BILINEAR)
+    if size>=8:
+        step=max(4,size//2)
+        candidates=[]
+        for y in range(0,h-size+1,step):
+            for x in range(0,w-size+1,step):
+                patch=source.crop((x,y,x+size,y+size))
+                mean=ImageStat.Stat(patch).mean
+                contrast=ImageStat.Stat(patch.convert("L")).stddev[0]
+                candidates.append((x,y,mean,contrast))
+        overlap=max(3,size//3); stride=size-overlap
+        for y in range(0,h,stride):
+            for x in range(0,width,stride):
+                target=ImageStat.Stat(colors.crop((0,y,1,min(h,y+size)))).mean
+                def score(candidate):
+                    sx,sy,mean,contrast=candidate
+                    distance=sx if left else w-sx-size
+                    return sum(abs(a-b) for a,b in zip(target,mean))/3 + abs(sy-y)*.06 + distance*.025 + max(0,contrast-15)*3 + (3 if contrast<1 else 0)
+                shortlist=sorted(candidates,key=score)[:12]
+                sx,sy,mean,contrast=rng.choice(shortlist[:max(1,min(6,len(shortlist)))])
+                patch=source.crop((sx,sy,sx+size,sy+size))
+                # Suppress broad shapes and high-contrast strokes; retain fine
+                # material variation. Re-tone to the local edge color.
+                blurred=patch.filter(ImageFilter.GaussianBlur(4))
+                residual=ImageChops.subtract(patch,blurred,offset=128)
+                strength=.75 if contrast<24 else .4
+                residual=residual.point(lambda p: max(104,min(152,round(128+(p-128)*strength))))
+                tone=Image.new("RGB",(size,size),tuple(round(c) for c in target))
+                fine=ImageChops.add(tone,residual,offset=-128)
+                # Retain gentle mid-scale dents/texture, but clip contrast so
+                # a copied edge or glyph cannot dominate a new patch.
+                softened=Image.merge("RGB",tuple(channel.point(
+                    lambda v,m=mean[i],t=target[i]:max(0,min(255,round(t+max(-32,min(32,v-m)))))
+                ) for i,channel in enumerate(patch.split())))
+                patch=Image.blend(fine,softened,.45)
+                mask=Image.new("L",(size,size),255)
+                for i in range(overlap):
+                    alpha=round(255*i/overlap)
+                    if x: mask.paste(alpha,(i,0,i+1,size))
+                    if y: mask.paste(alpha,(0,i,size,i+1))
+                strip.paste(patch,(x,y),mask)
+    # Match the actual edge only within a narrow seam band, never mirror it.
+    seam=min(width,12)
+    seam_pixels=edge.resize((width,h),Image.Resampling.NEAREST)
+    mask=Image.new("L",(width,h),0)
+    for i in range(seam):
+        x=width-1-i if left else i
+        mask.paste(round(255*(1-i/max(1,seam))),(x,0,x+1,h))
+    strip.paste(seam_pixels,(0,0),mask)
+    return strip
+
+
+def texture_canvas(source, size=(1024,576), seed=None):
+    from PIL import Image
+    import random
+    rng=random.Random(seed)
+    source=source.convert("RGB")
+    w,h=source.size; tw,th=size
+    x,y=(tw-w)//2,(th-h)//2
+    if x<0 or y<0: raise ApiError("Obraz nie mieści się w panoramie.")
+    middle=Image.new("RGB",(tw,h))
+    middle.paste(source,(x,0))
+    for count,left,position in ((x,True,0),(tw-x-w,False,x+w)):
+        if count: middle.paste(texture_strip(source,count,left,rng),(position,0))
+    canvas=Image.new("RGB",size);canvas.paste(middle,(0,y))
+    # Rotate to reuse the same conservative procedure for vertical padding.
+    transposed=middle.transpose(Image.Transpose.TRANSPOSE)
+    if y: canvas.paste(texture_strip(transposed,y,True,rng).transpose(Image.Transpose.TRANSPOSE),(0,0))
+    if th-y-h: canvas.paste(texture_strip(transposed,th-y-h,False,rng).transpose(Image.Transpose.TRANSPOSE),(0,y+h))
+    return canvas
+
+
 def prepare_outpaint_canvas(source):
-    """Use reflected image context as a latent starting point, with an editable border mask."""
-    from PIL import Image, ImageOps
-    w, h = source.size
-    left, top = (1024-w)//2, (576-h)//2
-    canvas = Image.new("RGB", (1024, 576))
-    for y in range(top-h*((top+h-1)//h), 576, h):
-        for x in range(left-w*((left+w-1)//w), 1024, w):
-            tile = ImageOps.mirror(source) if ((x-left)//w)%2 else source
-            if ((y-top)//h)%2:
-                tile = ImageOps.flip(tile)
-            canvas.paste(tile, (x,y))
-    # LoadImage interprets transparency as the editable mask. Feather only
-    # along sides that are expanded, not along unchanged image boundaries.
-    alpha = Image.new("L", canvas.size, 0)
-    center = Image.new("L", (w,h), 255)
-    feather = min(32,w//4,h//4)
-    for i in range(feather):
-        value = round(255*i/feather)
-        if w < 1024:
-            center.paste(value,(i,0,i+1,h)); center.paste(value,(w-i-1,0,w-i,h))
-        if h < 576:
-            center.paste(value,(0,i,w,i+1)); center.paste(value,(0,h-i-1,w,h-i))
-    alpha.paste(center,(left,top)); canvas.putalpha(alpha)
+    w,h=source.size
+    canvas=texture_canvas(source)
+    x,y=(1024-w)//2,(576-h)//2
+    canvas.putalpha(protected_mask(canvas.size,(x,y,x+w,y+h),feather=16))
     return canvas
 
 
@@ -239,11 +328,11 @@ def outpaint_workflow(filename, width, height, prompt, seed, *, refine=False):
     return {
         "1": node("CheckpointLoaderSimple", ckpt_name=OUTPAINT_MODEL),
         "2": node("LoadImage", image=filename),
-        "4": node("CLIPTextEncode", clip=["1", 1], text=("Seamless natural continuation of the existing image across the frame edges; same surface texture, materials, lighting, depth and perspective. No new frame or border. " + ("Refine fine texture and match the existing composition and pattern. Preserve the established structure; do not introduce new objects, symbols or controls. " if refine else "") + prompt)),
-        "5": node("CLIPTextEncode", clip=["1", 1], text="plain colored sidebars, flat blank strips, frame edges, separate background, visible seams, duplicated objects, text, logos, distortion"),
+        "4": node("CLIPTextEncode", clip=["1", 1], text=("Extend only the outer surface texture and material, with matching colors and lighting. Keep the existing composition. No new frame, object, ornament, interface, screen or repeated motif. " + ("Refine fine texture only. Preserve the established structure; do not introduce new objects, symbols or controls. " if refine else "") + prompt)),
+        "5": node("CLIPTextEncode", clip=["1", 1], text="new objects, duplicated objects, repeated pattern, duplicated screens, interface elements, buttons, windows, border, visible seams, text, symbols, logos, distortion"),
         "6": node("InpaintModelConditioning", pixels=["2", 0], mask=["2", 1], vae=["1", 2], positive=["4",0], negative=["5",0], noise_mask=True),
         "7": node("KSampler", model=["1", 0], positive=["6", 0], negative=["6", 1], latent_image=["6", 2],
-                  seed=seed, steps=24 if refine else 30, cfg=5.0 if refine else 6.0, sampler_name="euler", scheduler="normal", denoise=0.32 if refine else 0.76),
+                  seed=seed, steps=24 if refine else 30, cfg=5.0 if refine else 5.0, sampler_name="euler", scheduler="normal", denoise=0.24 if refine else 0.42),
         "8": node("VAEDecode", samples=["7", 0], vae=["1", 2]),
         "9": node("SaveImage", images=["8", 0], filename_prefix="local_outpaint"),
     }
@@ -378,7 +467,26 @@ def generate_detail_panorama(source, exe, prompt, progress):
     progress("4/4 – Real-ESRGAN: wynik 4K i przywrócenie środka")
     # Resize at 4K with AI, then restore independently upscaled center.
     final = upscale_esrgan(exe,refined,target)
-    return restore_center(final,center,box,feather=24)
+    return restore_center(final,center,box,feather=0)
+
+
+def generate_texture_panorama(source, exe, progress):
+    """Conservative panorama: procedural material continuation, no generative model."""
+    from PIL import Image
+    target=(3840,2160)
+    box=fit_box(source.size,target)
+    center_size=(box[2]-box[0],box[3]-box[1])
+    progress("1/3 – Real-ESRGAN: skalowanie oryginału")
+    center=upscale_esrgan(exe,source,center_size)
+    if center_size==target:return center
+    progress("2/3 – Synteza tekstury tylko poza oryginałem")
+    draft_size=(1024,576)
+    draft_box=fit_box(source.size,draft_size)
+    draft_source=center.resize((draft_box[2]-draft_box[0],draft_box[3]-draft_box[1]),Image.Resampling.LANCZOS)
+    draft=texture_canvas(draft_source,draft_size)
+    progress("3/3 – Real-ESRGAN: skalowanie boków i złożenie panoramy")
+    final=upscale_esrgan(exe,draft,target)
+    return restore_center(final,center,box,feather=0)
 
 
 def generate_graphic(root, ident, mode, raw, prompt):
@@ -387,7 +495,7 @@ def generate_graphic(root, ident, mode, raw, prompt):
     except ImportError as exc:
         raise ApiError("Brak Pillow. Uruchom: py -3 -m pip install Pillow") from exc
     ident = graphic_layout_id(ident)
-    if mode not in ("element", "wide", "wide_detail") or len(prompt) > 2000:
+    if mode not in ("element", "wide", "wide_detail","wide_texture") or len(prompt) > 2000:
         raise ApiError("Niepoprawny tryb lub prompt.")
     exe = root.parent / "tools" / "Real-ESRGAN" / "realesrgan-ncnn-vulkan.exe"
     if not exe.is_file():
@@ -405,7 +513,9 @@ def generate_graphic(root, ident, mode, raw, prompt):
         GRAPHIC_PROGRESS[ident] = label
     try:
         description = prompt or "Extend the scene naturally, matching its lighting, materials and perspective."
-        if mode == "wide_detail":
+        if mode == "wide_texture":
+            final=generate_texture_panorama(source,exe,progress)
+        elif mode == "wide_detail":
             final = generate_detail_panorama(source,exe,description,progress)
         else:
             if mode == "wide":
@@ -417,8 +527,15 @@ def generate_graphic(root, ident, mode, raw, prompt):
             final = upscale_esrgan(exe,prepared,size,rgba=mode=="element")
             if mode == "element":
                 final.putalpha(source.getchannel("A").resize(size, Image.Resampling.LANCZOS))
+            elif mode=="wide":
+                box=fit_box(source.size,size)
+                center_size=(box[2]-box[0],box[3]-box[1])
+                if center_size!=size:
+                    progress("Real-ESRGAN: przywrócenie niezależnie skalowanego środka")
+                    center=upscale_esrgan(exe,source,center_size)
+                    final=restore_center(final,center,box,feather=0)
         buf = io.BytesIO(); final.save(buf, "PNG")
-        return save_graphic_layout(root, ident, "element" if mode=="element" else "wide", buf.getvalue(), ai=True, detail=mode=="wide_detail")
+        return save_graphic_layout(root, ident, "element" if mode=="element" else "wide", buf.getvalue(), ai=True, detail=mode=="wide_detail",texture=mode=="wide_texture")
     finally:
         GRAPHIC_PROGRESS.pop(ident,None)
         GRAPHIC_LOCK.release()
@@ -588,10 +705,7 @@ class ReviewHandler(SimpleHTTPRequestHandler):
         if parts.path == "/api/graphic-layout":
             try:
                 ident = graphic_layout_id(urllib.parse.parse_qs(parts.query).get("id", [""])[0])
-                folder = ROOT / "graphics_4k"
-                pattern = re.compile(rf"{re.escape(ident)}_(?:element|wide)_(?:ai_)?(?:detail_)?[0-9a-f]{{12}}\.png")
-                files = sorted((p for p in folder.glob(f"{ident}_*.png") if p.is_file() and pattern.fullmatch(p.name)), key=lambda p: p.stat().st_mtime, reverse=True)
-                return self._json(200, {"files": [f"graphics_4k/{p.name}" for p in files]})
+                return self._json(200, {"files":list_graphic_layouts(ROOT,ident)})
             except (ApiError, OSError) as exc:
                 return self._json(400, {"error": str(exc)})
         if self.path == "/":

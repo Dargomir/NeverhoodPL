@@ -7,14 +7,14 @@
   const widescreen4k = document.createElement('button');
   const wideMethod = document.createElement('select');
   wideMethod.setAttribute('aria-label','Metoda rozszerzania 16:9');
-  for (const [value,label] of [['wide_detail','Dwuetapowy (jakość)'],['wide','Szybki (1 etap)']]) {
+  for (const [value,label] of [['wide_texture','Struktura (bez ComfyUI)'],['wide_detail','AI dwuetapowy'],['wide','AI szybki']]) {
     const option=document.createElement('option'); option.value=value; option.textContent=label; wideMethod.append(option);
   }
-  wideMethod.value='wide_detail';
+  wideMethod.value='wide_texture';
   element4k.textContent = 'Przeskaluj pod 4K';
   widescreen4k.textContent = 'Przeskaluj pod 4K 16:9';
   element4k.title = 'Wymiary oryginalnego elementu × 4,5; przezroczystość zachowana';
-  widescreen4k.title = '3840 × 2160: AI outpainting + Real-ESRGAN';
+  widescreen4k.title = '3840 × 2160: rozszerz wybraną metodą';
   graphicActions.insertBefore(element4k, $('uploadGraphic'));
   graphicActions.insertBefore(widescreen4k, $('uploadGraphic'));
   graphicActions.insertBefore(wideMethod, $('uploadGraphic'));
@@ -45,7 +45,6 @@
   const prompt = document.createElement('input');
   prompt.placeholder = 'Opcjonalny opis rozszerzenia obrazu (16:9)';
   prompt.maxLength = 2000; prompt.style.width = '100%';
-  const queueRow = document.createElement('div'); queueRow.className = 'row';
   const queueLabel = document.createElement('label');
   queueLabel.className='graphic-queue-check'; queueLabel.id='graphicQueueLabel';
   const queueCheck = document.createElement('input'); queueCheck.type = 'checkbox';
@@ -54,8 +53,7 @@
   const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.textContent = 'Uruchom kolejkę 16:9';
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
   graphicActions.insertBefore(queueLabel,widescreen4k);
-  queueRow.className='row graphic-queue-actions';
-  queueRow.append(queueStart,queueInfo);
+  $('queueHeader').append(queueStart,queueInfo);
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
   versions4k.hidden=true;
@@ -65,6 +63,7 @@
   versionMenu.append(versionSummary,versionList);
   const retry4k=document.createElement('button');retry4k.textContent='↻ Generuj ponownie';retry4k.disabled=true;
   const resultActions=document.createElement('div');resultActions.className='graphic-version-actions';
+  const versionNotice=document.createElement('div');versionNotice.className='note graphic-version-notice';versionNotice.setAttribute('role','status');
   const approve4k = document.createElement('button'); approve4k.textContent = 'Zatwierdź wersję 4K'; approve4k.className='primary';approve4k.disabled = true;
   approve4k.onclick = () => {
     if (!selected || !versions4k.value) return;
@@ -91,9 +90,9 @@
   resultHead.append(generatedLabel,resultZoom);
   resultActions.append(versions4k,versionMenu,retry4k,approve4k,uploadGraphic,graphicUpload);
   left.append(originalHead, originalImage, $('graphicEmpty'));
-  right.append(resultHead, layoutPreview, resultActions, layoutResults);
+  right.append(resultHead, layoutPreview, resultActions, versionNotice, layoutResults);
   compare.append(left,right);
-  $('graphicPanel').append(prompt, queueRow, layoutInfo, layoutProgress, compare);
+  $('graphicPanel').append(prompt, layoutInfo, layoutProgress, compare);
   let dismissZoom = null;
   function showZoom(image, name, event) {
     if (event) { event.preventDefault(); event.stopPropagation(); }
@@ -136,7 +135,8 @@
   const runningLayouts = new Set();
   let sourceUsable=false;
   let queueRunning = false, queueActive = null, queueMessage = '';
-  const graphicsItems = () => [...new Map([...(d.graphics_all || []), ...(d.graphics_known || [])].map(x => [x.id,x])).values()];
+  const graphicsItems = () => d.graphics_all||[];
+  const wideKind=value=>value==='wide'?'wide':value==='wide_detail'?'wide_detail':'wide_texture';
   const pendingQueue = () => graphicsItems().filter(x => current(x).hd_queue === true);
   function syncQueue() {
     const item = selected && mode.startsWith('graphics') ? current(selected) : null;
@@ -144,8 +144,9 @@
     queueCheck.disabled = !item || queueActive === item.id;
     wideMethod.disabled = !item || queueActive === item.id || runningLayouts.has(item.id);
     queueStart.disabled = queueRunning || runningLayouts.size > 0 || !pendingQueue().length;
-    queueStart.textContent = queueRunning ? 'Kolejka pracuje…' : `Uruchom kolejkę 16:9 (${pendingQueue().length})`;
-    queueInfo.textContent = queueMessage || `Oczekujące: ${pendingQueue().length}`;
+    const waiting=pendingQueue().filter(x=>x.id!==queueActive).length;
+    queueStart.textContent = queueRunning ? `Kolejka pracuje (${waiting})` : `Uruchom kolejkę 16:9 (${waiting})`;
+    queueInfo.textContent = queueMessage;
   }
   queueCheck.onchange = () => {
     if (!selected || !mode.startsWith('graphics') || queueActive === selected.id) return;
@@ -154,11 +155,11 @@
   };
   wideMethod.onchange = () => {
     if (selected && mode.startsWith('graphics') && queueActive !== selected.id && !runningLayouts.has(selected.id)) {
-      updateEdit(selected.id,{hd_queue_method:wideMethod.value}); rebuild();
+      updateEdit(selected.id,{hd_queue_method:wideMethod.value,hd_method_preference:wideMethod.value}); rebuild();
     }
   };
   prompt.addEventListener('change', () => {
-    if (selected && current(selected).hd_queue && queueActive !== selected.id) updateEdit(selected.id,{hd_queue_prompt:prompt.value});
+    if (selected && mode.startsWith('graphics') && queueActive !== selected.id) updateEdit(selected.id,{hd_queue_prompt:prompt.value});
   });
   function loadQueueImage(item) {
     const paths = [item.uploaded_graphic,item.preview,`graphics_preview/${item.id}.png`].filter(Boolean);
@@ -202,7 +203,7 @@
         updateEdit(item.id,{hd_queue_state:'running'}); rebuild(); syncQueue();
         try {
           const image=await loadQueueImage(item);
-          const result=await submitGraphic(item.hd_queue_method==='wide'?'wide':'wide_detail',item.id,image,item.hd_queue_prompt);
+          const result=await submitGraphic(wideKind(item.hd_queue_method),item.id,image,item.hd_queue_prompt);
           updateEdit(item.id,{hd_queue:false,hd_queue_state:'done'}); finished++;
           if (selected?.id===item.id && mode.startsWith('graphics')) {layoutInfo.textContent=`Kolejka: zapisano ${result.width} × ${result.height} px.`; await showLayouts(item.id);}
         } catch(error) {
@@ -217,8 +218,9 @@
     element4k.disabled = widescreen4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
     retry4k.disabled = element4k.disabled || !versions4k.value;
   };
-  const kindOfVersion = file => file.includes('_wide_ai_detail_')?'wide_detail':file.includes('_wide_')?'wide':'element';
-  const labelOfVersion = (file,index,total) => `Wersja ${total-index} · ${file.includes('_ai_')?'AI':'własna / ręczna'} · ${kindOfVersion(file)==='wide_detail'?'16:9 dwuetapowy':kindOfVersion(file)==='wide'?'16:9 szybki':'element'}`;
+  const kindOfVersion = file => file.includes('_wide_ai_texture_')?'wide_texture':file.includes('_wide_ai_detail_')?'wide_detail':file.includes('_wide_')?'wide':'element';
+  const labelOfVersion = (file,index,total) => `Wersja ${total-index} · ${file.includes('_ai_')?'AI':'własna / ręczna'} · ${kindOfVersion(file)==='wide_texture'?'16:9 struktura':kindOfVersion(file)==='wide_detail'?'16:9 dwuetapowy':kindOfVersion(file)==='wide'?'16:9 szybki':'element'}`;
+  function versionFeedback(message,error=false){versionNotice.textContent=message;versionNotice.className='note graphic-version-notice'+(error?' error':'');}
   function updateVersionMenu() {
     versionList.replaceChildren();
     const options=Array.from(versions4k.options), active=versions4k.value;
@@ -231,32 +233,30 @@
       const discard=document.createElement('button');discard.type='button';discard.className='discard-version';discard.textContent='×';
       discard.title='Usuń tę wersję';discard.setAttribute('aria-label','Usuń '+option.textContent);
       discard.onclick=async event=>{
-        event.stopPropagation(); if(!selected)return;
+        event.preventDefault?.();event.stopPropagation(); if(!selected)return;
         const id=selected.id,file=option.value;
         discard.disabled=true;
+        versionFeedback('Usuwanie wersji…');
         try {
           const response=await fetch('/api/graphic-discard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,file})});
-          const data=await response.json();if(!response.ok)throw Error(data.error||'Nie udało się usunąć wersji.');
+          let data;try{data=await response.json();}catch{throw Error('Serwer nie obsługuje usuwania wersji. Uruchom ponownie start_review.bat.');}if(!response.ok||data.ok!==true)throw Error(data.error||'Nie udało się usunąć wersji.');
           if(current({id}).hd_graphic===file)updateEdit(id,{hd_graphic:''});
           if(selected?.id===id && mode.startsWith('graphics')){
-            const remaining=await showLayouts(id,versions4k.value===file?'':versions4k.value);
+            const remaining=Array.isArray(data.files)?data.files:Array.from(versions4k.options).map(o=>o.value).filter(f=>f!==file);
+            renderLayouts(id,remaining,versions4k.value===file?'':versions4k.value);
             if(remaining && !remaining.some(f=>f.includes('_wide_')) && current(selected).hd_queue_state==='done') {updateEdit(id,{hd_queue_state:''});rebuild();}
-            layoutInfo.textContent='Wersja usunięta z listy.';
+            versionFeedback(data.moved===false?'Wersja ukryta (plik był używany).':'Wersja usunięta z listy.');
           }
-        } catch(error) {if(selected?.id===id)layoutInfo.textContent=error.message;discard.disabled=false;}
+        } catch(error) {if(selected?.id===id){versionMenu.open=false;versionFeedback(error.message,true);}discard.disabled=false;}
       };
       row.append(choose,discard);versionList.append(row);
     }
     if(!options.length)versionMenu.open=false;
   }
-  const showLayouts = async (id,preferred='') => {
-    try {
-      const response = await fetch('/api/graphic-layout?id=' + encodeURIComponent(id), {cache:'no-store'});
-      const result = await response.json();
-      if (selected?.id !== id || !mode.startsWith('graphics') || !response.ok) return;
+  function renderLayouts(id,files,preferred=''){
+      if (selected?.id !== id || !mode.startsWith('graphics')) return;
       layoutResults.replaceChildren();
       versions4k.replaceChildren();
-      const files=result.files||[];
       for (const file of files) {
         const option = document.createElement('option'); option.value = file;
         option.textContent = labelOfVersion(file,versions4k.options.length,files.length);
@@ -278,6 +278,13 @@
       syncApproval();
       updateVersionMenu();
       return files;
+  }
+  const showLayouts = async (id,preferred='') => {
+    try {
+      const response = await fetch('/api/graphic-layout?id=' + encodeURIComponent(id), {cache:'no-store'});
+      const result = await response.json();
+      if (!response.ok)throw Error(result.error||'Nie udało się pobrać wersji.');
+      return renderLayouts(id,result.files||[],preferred);
     } catch { /* Panel can still be viewed when opened as a local HTML file. */ }
   };
   async function createLayout(kind) {
@@ -294,7 +301,7 @@
     runningLayouts.add(id); setLayoutButtons(false);
     syncQueue();
     layoutProgress.hidden = false; layoutProgress.removeAttribute('value');
-    layoutInfo.textContent = kind === 'wide_detail' ? 'Dwuetapowy: przygotowanie kompozycji panoramicznej...' : kind === 'wide' ? 'ComfyUI: generowanie krawędzi, następnie Real-ESRGAN…' : 'Real-ESRGAN: skalowanie AI…';
+    layoutInfo.textContent = kind==='wide_texture'?'Struktura: przygotowanie tekstury bez ComfyUI…':kind === 'wide_detail' ? 'Dwuetapowy: przygotowanie kompozycji panoramicznej...' : kind === 'wide' ? 'ComfyUI: generowanie krawędzi, następnie Real-ESRGAN…' : 'Real-ESRGAN: skalowanie AI…';
     try {
       const result = await submitGraphic(kind,id,image,kind!=='element'?prompt.value:'');
       if (kind!=='element') {updateEdit(id,{hd_queue:false,hd_queue_state:'done',hd_queue_method:kind}); rebuild();}
@@ -313,8 +320,8 @@
     }
   }
   element4k.onclick = () => createLayout('element');
-  widescreen4k.onclick = () => createLayout(wideMethod.value==='wide'?'wide':'wide_detail');
-  retry4k.onclick = () => {if(versions4k.value)createLayout(kindOfVersion(versions4k.value));};
+  widescreen4k.onclick = () => createLayout(wideKind(wideMethod.value));
+  retry4k.onclick = () => {if(versions4k.value)createLayout(kindOfVersion(versions4k.value)==='element'?'element':wideKind(wideMethod.value));};
   graphicUpload.onchange = async () => {
     const file=graphicUpload.files?.[0],item=selected;
     graphicUpload.value='';
@@ -344,27 +351,62 @@
     $('progress').textContent = `${done} / ${items.length} gotowe · bez zmian ${unchanged} · cały projekt ${allDone} / ${allItems.length}`;
   };
   const originalRebuild = rebuild;
+  const expandedGroups=new Set(['640x480']);
+  function resolutionKey(item){
+    const w=Number(item.width),h=Number(item.height);
+    return Number.isInteger(w)&&w>0&&Number.isInteger(h)&&h>0?`${w}x${h}`:'unknown';
+  }
+  function groupSort(a,b){
+    if(a==='640x480')return b==='640x480'?0:-1;if(b==='640x480')return 1;
+    if(a==='unknown')return b==='unknown'?0:1;if(b==='unknown')return -1;
+    const [aw,ah]=a.split('x').map(Number),[bw,bh]=b.split('x').map(Number);
+    return bw*bh-aw*ah||bw-aw||bh-ah;
+  }
   rebuild = function fixedRebuild() {
     originalRebuild();
     if (mode.startsWith('graphics')) {
-      const rows = $('list').children;
+      const rows = Array.from($('list').children),groups=new Map(),totals=new Map();
+      for(const item of graphicsItems()){const key=resolutionKey(item);totals.set(key,(totals.get(key)||0)+1);}
       filtered.forEach((item,index) => {
         const v=current(item), row=rows[index]; if(!row) return;
         const state=queueActive===v.id?'running':v.hd_queue?(v.hd_queue_state==='error'?'error':'queued'):v.hd_queue_state;
         const label={queued:' · 16:9 w kolejce',running:' · 16:9 trwa',error:' · 16:9 błąd',done:' · 16:9 wygenerowano'}[state];
         if(label) {row.textContent+=label;row.style.borderLeft=`4px solid ${state==='done'?'#65ae82':state==='error'?'#d97575':'#c6a066'}`;}
+        const key=resolutionKey(item);
+        if(!groups.has(key))groups.set(key,[]);
+        groups.get(key).push({item,row});
       });
+      $('list').replaceChildren();
+      const ordered=[];
+      const filtering=Boolean($('search').value||$('filter').value);
+      for(const key of [...groups.keys()].sort(groupSort)){
+        const entries=groups.get(key),group=document.createElement('details');
+        group.className='resolution-group'+(key==='640x480'?' standard':'');
+        const summary=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
+        label.textContent=key==='unknown'?'Nieznana rozdzielczość':key.replace('x',' × ')+' px';
+        count.textContent=entries.length===totals.get(key)?String(entries.length):`${entries.length} / ${totals.get(key)}`;
+        summary.append(label,count);
+        const contents=document.createElement('div');contents.className='resolution-items';
+        for(const entry of entries){contents.append(entry.row);ordered.push(entry.item);}
+        group.append(summary,contents);group.open=filtering||expandedGroups.has(key);
+        group.ontoggle=()=>{if(!filtering&&group.isConnected!==false){if(group.open)expandedGroups.add(key);else expandedGroups.delete(key);}};
+        $('list').append(group);
+      }
+      filtered=ordered;
     }
     updateProgress();
     syncQueue();
   };
+  $('search').oninput=rebuild;$('filter').onchange=rebuild;
   const originalOpen = open;
   open = function fixedOpen(item) {
     if (dismissZoom) dismissZoom();
+    if(mode.startsWith('graphics'))expandedGroups.add(resolutionKey(item));
     originalOpen(item);
     if (!mode.startsWith('graphics')) return;
     const value = current(item);
-    wideMethod.value = value.hd_queue_method==='wide'?'wide':'wide_detail';
+    wideMethod.value = wideKind(value.hd_queue?value.hd_queue_method:value.hd_method_preference);
+    versionFeedback('');
     prompt.value = value.hd_queue_prompt || '';
     syncQueue();
     originalLabel.textContent = 'Oryginał' + (value.width && value.height ? ` (${value.width} × ${value.height} px)` : '');
@@ -377,7 +419,7 @@
     layoutPreview.hidden = true; layoutPreview.removeAttribute('src');
     resultZoom.disabled = true;
     layoutProgress.hidden = true; layoutProgress.value = 0;
-    layoutInfo.textContent = runningLayouts.has(value.id) ? 'Trwa generowanie AI…' : '4K: Real-ESRGAN. 16:9: ComfyUI + Real-ESRGAN; wybierz metodę szybką lub dwuetapową. Oryginał pozostaje bez zmian.';
+    layoutInfo.textContent = runningLayouts.has(value.id) ? 'Trwa generowanie AI…' : '16:9: Struktura przedłuża materiał bez ComfyUI. Opcjonalny prompt dotyczy metod AI.';
     if (runningLayouts.has(value.id)) { layoutProgress.hidden=false; layoutProgress.removeAttribute('value'); }
     showLayouts(value.id);
     const image = $('graphicImage');
