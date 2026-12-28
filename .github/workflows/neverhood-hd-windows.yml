@@ -52,6 +52,9 @@ jobs:
           mkdir -p dist
           cp upstream/scummvm.exe dist/
           cp upstream/dists/engine-data/neverhood.dat dist/
+          cp upstream/dists/engine-data/fonts.dat dist/ || true
+          cp upstream/gui/themes/scummmodern.zip upstream/gui/themes/scummclassic.zip upstream/gui/themes/scummremastered.zip dist/ || true
+          cp upstream/gui/themes/translations.dat upstream/gui/themes/gui-icons.dat upstream/gui/themes/shaders.dat dist/ || true
           cp hd/launch_hd.py hd/start_hd_test.bat hd/apply_scummvm_hd.py hd/README.md dist/
           cp upstream/COPYING* dist/ || true
           # Resolve imports recursively, using only runtime DLLs in UCRT64.
