@@ -1,7 +1,7 @@
 {
-  "version": "0.3.18",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/f5269e7c520301beedc08e9cc5996f1e4663e648/releases/NeverhoodPL-0.3.18-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/adfe8ad0958b6089529e770e8277659b367bd0cd",
-  "sha256": "ae0cb57a639b974c7ce1ef5b68f7d0488cddef3666e4c7509a267e5bc181ff8a",
-  "notes": "Lokalne przetwarzanie obrazów AI, wersje i porównanie. Instalator ComfyUI dla GTX 10."
+  "version": "0.3.19",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/d4019d79f0c49d9672ff9e9f06fc45dcdbe844d7/releases/NeverhoodPL-0.3.19-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/6a442ac6afb3f61b5189c6c9906db0b2d3647efa",
+  "sha256": "c0d00df214820fe30178e454e04277445078f84963b93b73be167410778addcd",
+  "notes": "Nazewnictwo akceptacji wariantu 4K ujednolicone."
 }
