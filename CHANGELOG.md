@@ -264,3 +264,6 @@
 ## 0.3.55
 - Made queued category coloring robust and applied the color to the full category container.
 
+## 0.3.56
+- Applied purple queued styling to category headers and queued item rows.
+
