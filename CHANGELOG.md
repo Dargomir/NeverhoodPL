@@ -249,3 +249,15 @@
 ## 0.3.50
 - Category view now replaces the single-item preview instead of appearing below it.
 
+## 0.3.51
+- Added a green check mark to fully accepted graphics categories.
+
+## 0.3.52
+- Moved all graphics scaling/queue controls into a dedicated row directly above the prompt.
+
+## 0.3.53
+- Wrapped the gray graphics metadata into a compact two-line block.
+
+## 0.3.54
+- Added category colors: green for fully accepted, purple for queued, gray for untouched.
+

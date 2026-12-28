@@ -52,10 +52,11 @@
   const graphicTitle=graphicActions.querySelector('strong'),graphicDetails=$('graphicDetails');
   if(graphicTitle&&graphicDetails){
     const titleGroup=document.createElement('span');titleGroup.className='graphic-title-group';
-    titleGroup.style.cssText='display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0';
+    titleGroup.style.cssText='display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;max-width:320px';
+    graphicDetails.style.whiteSpace='normal';graphicDetails.style.lineHeight='1.25';
     titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
   }
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.50';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.54';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -67,7 +68,7 @@
   }
   wideMethod.value='wide_texture';
   element4k.textContent = 'Doskaluj do 4K';
-  const element4kInfo=document.createElement('small');element4kInfo.className='note';element4kInfo.textContent='PC — Real-ESRGAN x4plus';
+  const element4kInfo=document.createElement('small');element4kInfo.className='note';element4kInfo.textContent='PC Real-ESRGAN x4plus';
   const external4k=document.createElement('button'); external4k.type='button'; external4k.title='Rozszerzenie 16:9 przez dostawcę wybranego w Ustawieniach AI → Grafiki.';
   const external4kInfo=document.createElement('small');external4kInfo.className='note';
   const updateExternalLabel=()=>{const provider=graphicConfig.provider==='replicate'?'Replicate FLUX Fill Pro':'Google Vertex AI';external4k.textContent='Doskaluj do 4K 16:9';external4kInfo.textContent='API - '+provider};
@@ -124,6 +125,9 @@
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
   graphicActions.insertBefore(queueLabel,$('uploadGraphic'));
   graphicActions.insertBefore(runNow,$('uploadGraphic'));
+  const graphicControlRow=document.createElement('div');graphicControlRow.className='graphic-control-row';
+  graphicControlRow.style.cssText='display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;margin:10px 0 8px;width:100%';
+  graphicControlRow.append(wideMethod,elementAction,externalAction,queueLabel,runNow);
   $('queueHeader').append(queueStart,queueStop,queueInfo);
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
@@ -168,6 +172,7 @@
   const categoryPreview=document.createElement('section');categoryPreview.id='categoryPreview';categoryPreview.hidden=true;
   categoryPreview.style.cssText='margin-top:14px;padding:12px;border:1px solid var(--edge);border-radius:8px;background:#202521';
   $('graphicPanel').append(prompt, layoutInfo, layoutProgress, compare, categoryPreview);
+  $('graphicPanel').insertBefore(graphicControlRow,prompt);
   const categorySelection=new Set();
   function showCategoryPreview(key,entries){
     compare.hidden=true;
@@ -809,7 +814,14 @@
         const summary=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
         label.textContent=key==='unknown'?'Nieznana rozdzielczość':key.replace('x',' × ')+' px';
         count.textContent=entries.length===totals.get(key)?String(entries.length):`${entries.length} / ${totals.get(key)}`;
-        summary.append(label,count);
+         const categoryAccepted=entries.length>0&&entries.every(entry=>{const value=current(entry);return value.status==='gotowe_bez_zmian'||(value.status==='gotowe'&&!!(value.approval_state==='approved'||value.hd_graphic||value.approved_video));});
+         const categoryQueued=entries.some(entry=>{const value=current(entry);return !!value.hd_queue||['queued','running','error'].includes(value.hd_queue_state);});
+         const acceptedMark=document.createElement('span');acceptedMark.className='category-accepted';acceptedMark.textContent=categoryAccepted?'✓':'';acceptedMark.title=categoryAccepted?'Wszystkie elementy kategorii zaakceptowane':'';acceptedMark.style.cssText='margin-left:10px;color:#76be8f;font-weight:800';
+         summary.append(label,count,acceptedMark);
+         if(categoryAccepted)summary.classList.add('category-complete');
+         if(categoryAccepted){summary.style.color='#76be8f';summary.style.borderLeft='4px solid #76be8f';}
+         else if(categoryQueued){summary.style.color='#c58ad9';summary.style.borderLeft='4px solid #c58ad9';}
+         else {summary.style.color='#9aa09b';summary.style.borderLeft='4px solid #777d79';}
         const contents=document.createElement('div');contents.className='resolution-items';
         for(const entry of entries){contents.append(entry.row);ordered.push(entry.item);}
          summary.onclick=()=>showCategoryPreview(key,entries.map(entry=>entry.item));
