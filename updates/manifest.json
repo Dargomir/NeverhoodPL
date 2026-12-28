@@ -1,7 +1,7 @@
 {
-  "version": "0.3.33",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/4343608b0daec96f4982ba553354824c3d02471b/releases/NeverhoodPL-0.3.33-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/0b0bb2a2b6821c16a18948cffcf73fa0d6e53a44",
-  "sha256": "88588cd1d8738eb6b1c5005b233e87dd4db07cdbc1eda3fa6989a68e878f6ce2",
-  "notes": "Separate AI settings tabs for text, graphics and video."
+  "version": "0.3.34",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/63de41576dfe586c49d9660ab6b43de75f98d636/releases/NeverhoodPL-0.3.34-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/af664a29483aa445f5b77c9e4ddefebf1b82ea04",
+  "sha256": "9a721b3715777e40679c2d911633e21b094ab249dbdba9fe77a9c43953f0ad3f",
+  "notes": "AI settings save naming and no-charge Replicate connection test."
 }
