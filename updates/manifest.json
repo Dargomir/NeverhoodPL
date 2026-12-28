@@ -1,6 +1,7 @@
 {
-  "version": "0.3.12",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.12-r2-update.zip",
-  "sha256": "885389D1830648DD743DD3216638719B65287B36D04D6A85EC26C7266A8B571B",
-  "notes": "Przycisk Bez zmian, parametry grafiki i powiększanie podglądu."
+  "version": "0.3.13",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/5b186dc218c11aa772c40e7a25781e259bd2a401/releases/NeverhoodPL-0.3.13-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/1368912939052d06b667ac46b97c62d0923f367e",
+  "sha256": "9fc8ad1181b04bfa1035a1cabce720d9b4a6067b2883558b708c7daf9e69c2b0",
+  "notes": "Weryfikacja SHA256 oraz zapasowe pobieranie przez API GitHub."
 }
