@@ -48,27 +48,29 @@
   setupAiSettingsTabs();
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
   const graphicActions = $('graphicToolbar');
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.43';
+  if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
   const element4k = document.createElement('button');
   const wideMethod = document.createElement('select');
-  wideMethod.setAttribute('aria-label','Metoda rozszerzania 16:9');
-  for (const [value,label] of [['wide_texture','Struktura (bez ComfyUI)'],['wide_detail','AI dwuetapowy'],['wide','AI szybki']]) {
+  wideMethod.setAttribute('aria-label','Metoda obróbki grafiki w kolejce');
+  for (const [value,label] of [['element','PC - Real-ESRGAN x4plus - 4K'],['external','API - Gemini 3.1 Flash Image - 4K 16:9'],['wide_texture','PC - struktura - 4K 16:9'],['wide_detail','PC - AI dwuetapowy - 4K 16:9'],['wide','PC - AI szybki - 4K 16:9']]) {
     const option=document.createElement('option'); option.value=value; option.textContent=label; wideMethod.append(option);
   }
   wideMethod.value='wide_texture';
-  element4k.textContent = 'Przeskaluj pod 4K';
+  element4k.textContent = 'Doskaluj do 4K';
   const element4kInfo=document.createElement('small');element4kInfo.className='note';element4kInfo.textContent='PC — Real-ESRGAN x4plus';
   const external4k=document.createElement('button'); external4k.type='button'; external4k.title='Rozszerzenie 16:9 przez dostawcę wybranego w Ustawieniach AI → Grafiki.';
   const external4kInfo=document.createElement('small');external4kInfo.className='note';
-  const updateExternalLabel=()=>{const provider=graphicConfig.provider==='replicate'?'Replicate FLUX Fill Pro':'Google Vertex AI — Gemini 3.1 Flash Image';external4k.textContent='Przeskaluj pod 4K 16:9 — API: '+provider;external4kInfo.textContent='Zewnętrzne API — '+provider};
+  const updateExternalLabel=()=>{const provider=graphicConfig.provider==='replicate'?'Replicate FLUX Fill Pro':'Google Vertex AI';external4k.textContent='Doskaluj do 4K 16:9';external4kInfo.textContent='API - '+provider};
   updateExternalLabel();
   element4k.title = 'Wymiary oryginalnego elementu × 4,5; przezroczystość zachowana';
+  graphicActions.insertBefore(wideMethod, $('uploadGraphic'));
   graphicActions.insertBefore(element4k, $('uploadGraphic'));
   graphicActions.insertBefore(element4kInfo, $('uploadGraphic'));
   graphicActions.insertBefore(external4k, $('uploadGraphic'));
   graphicActions.insertBefore(external4kInfo, $('uploadGraphic'));
-  graphicActions.insertBefore(wideMethod, $('uploadGraphic'));
   $('uploadGraphic').textContent = 'Wgraj własną grafikę';
   const layoutInfo = document.createElement('div');
   layoutInfo.className = 'note';
@@ -105,12 +107,14 @@
   const queueLabel = document.createElement('label');
   queueLabel.className='graphic-queue-check'; queueLabel.id='graphicQueueLabel';
   const queueCheck = document.createElement('input'); queueCheck.type = 'checkbox';
-  const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki 16:9';
+  const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki';
   queueLabel.append(queueCheck, queueText);
-  const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.id='queueStart'; queueStart.textContent = 'Uruchom kolejkę 16:9';
+  const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.id='queueStart'; queueStart.textContent = 'Uruchom kolejkę';
+  const runNow = document.createElement('button'); runNow.type='button'; runNow.id='runGraphicNow'; runNow.textContent='Wykonaj teraz';
   const queueStop = document.createElement('button');queueStop.type='button';queueStop.className='queue-stop';queueStop.textContent='Zatrzymaj po bieżącym';queueStop.hidden=true;
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
-  graphicActions.insertBefore(queueLabel,element4k);
+  graphicActions.insertBefore(queueLabel,$('uploadGraphic'));
+  graphicActions.insertBefore(runNow,$('uploadGraphic'));
   $('queueHeader').append(queueStart,queueStop,queueInfo);
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
@@ -219,7 +223,24 @@
     wideMethod.disabled = !item || queueActive === item.id || runningLayouts.has(item.id);
     queueStart.disabled = queueRunning || runningLayouts.size > 0 || !pendingQueue().length;
     const waiting=pendingQueue().filter(x=>x.id!==queueActive).length;$('tabQueueCount').textContent=waiting+' w kolejce';
-    queueStart.textContent = queueRunning ? `Kolejka pracuje (${waiting})` : `Uruchom kolejkę 16:9 (${waiting})`;
+    queueStart.textContent = queueRunning ? `Kolejka pracuje (${waiting})` : `Uruchom kolejkę (${waiting})`;
+    runNow.disabled = !item || queueRunning || runningLayouts.size>0 || !sourceUsable;
+    if (mode==='graphics_queue') {
+      element4k.textContent='Wybierz PC - 4K';
+      external4k.textContent='Wybierz API - 4K 16:9';
+      const method=item?.hd_queue_method||wideMethod.value;
+      element4k.classList.toggle('selected-method',method==='element');
+      external4k.classList.toggle('selected-method',method==='external');
+      element4k.style.outline=method==='element'?'2px solid var(--accent)':'';
+      external4k.style.outline=method==='external'?'2px solid var(--accent)':'';
+    } else {
+      element4k.textContent='Doskaluj do 4K';
+      element4k.classList.toggle('selected-method',wideMethod.value==='element');
+      external4k.classList.toggle('selected-method',wideMethod.value==='external');
+      element4k.style.outline=wideMethod.value==='element'?'2px solid var(--accent)':'';
+      external4k.style.outline=wideMethod.value==='external'?'2px solid var(--accent)':'';
+      updateExternalLabel();
+    }
     queueStop.hidden=!queueRunning;queueStop.disabled=stopRequested;
     queueInfo.textContent = queueMessage;
     syncRetry();
@@ -227,14 +248,25 @@
   queueStop.onclick=()=>{stopRequested=true;queueMessage='Kolejka zatrzyma się po bieżącym zadaniu.';syncQueue();};
   queueCheck.onchange = () => {
     if (!selected || !mode.startsWith('graphics') || queueActive === selected.id) return;
-    if(queueCheck.checked){enqueue(current(selected),wideKind(wideMethod.value));return;}
+    if(queueCheck.checked){enqueue(current(selected),wideMethod.value);return;}
     updateEdit(selected.id, {hd_queue:false, hd_queue_state:current(selected).hd_queue_last_file?'done':'', hd_queue_error:''});
     rebuild(); syncQueue();
+  };
+  let forceExternalRun=false;
+  runNow.onclick = () => {
+    if(!selected||!mode.startsWith('graphics')||queueRunning||runningLayouts.size)return;
+    const kind=wideMethod.value==='external'?'external':wideMethod.value==='element'?'element':wideKind(wideMethod.value);
+    if(kind==='external'){forceExternalRun=true;Promise.resolve(external4k.onclick()).finally(()=>{forceExternalRun=false;});} else createLayout(kind);
   };
   wideMethod.onchange = () => {
     if (selected && mode.startsWith('graphics') && queueActive !== selected.id && !runningLayouts.has(selected.id)) {
       updateEdit(selected.id,{hd_queue_method:wideMethod.value,hd_method_preference:wideMethod.value}); rebuild();
     }
+  };
+  const selectQueueMethod=kind=>{
+    if(mode!=='graphics_queue'||!selected||queueActive===selected.id||runningLayouts.has(selected.id))return false;
+    updateEdit(selected.id,{hd_queue:true,hd_queue_state:'queued',hd_queue_method:kind,hd_queue_order:current(selected).hd_queue_order||Date.now(),hd_queue_error:''});
+    rebuild();syncQueue();return true;
   };
   const rememberGraphicPrompt=()=>{
     if (!selected || !mode.startsWith('graphics') || queueActive===selected.id) return;
@@ -279,6 +311,24 @@
       return result;
     } finally {active=false;clearInterval(timer);}
   }
+  async function submitExternalGraphic(id,image,description) {
+    graphicConfig={...graphicConfig,...JSON.parse(localStorage.getItem('neverhoodpl-graphic-ai-v1')||'{}')};
+    migrateVertexSettings(); updateExternalLabel();
+    const vertex=graphicConfig.provider==='vertex';
+    if(vertex&&!graphicConfig.projectId)throw Error('Podaj Google Cloud Project ID w ustawieniach Grafik.');
+    if(!vertex&&!graphicConfig.apiKey)throw Error('W ustawieniach Grafik zapisz token Replicate.');
+    const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Nie można odczytać obrazu.');ctx.drawImage(image,0,0);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('Nie można przygotować PNG.');
+    const endpoint=vertex?'/api/graphic-vertex':'/api/graphic-external';
+    const headers={'Content-Type':'image/png'};
+    if(vertex){headers['X-Vertex-Project']=graphicConfig.projectId;headers['X-Vertex-Location']=graphicConfig.location||'eu';}
+    else headers['X-Replicate-Token']=graphicConfig.apiKey;
+    const response=await fetch(endpoint+'?id='+encodeURIComponent(id)+'&prompt='+encodeURIComponent(description||''),{method:'POST',headers,body:blob});
+    let result;try{result=await response.json()}catch{throw Error('Serwer nie zwrócił JSON (HTTP '+response.status+').');}
+    if(!response.ok||result.error||!result.file)throw Error(result.error||'Nie udało się wykonać zadania przez API.');
+    return result;
+  }
   queueStart.onclick = async () => {
     if (queueRunning || runningLayouts.size) return;
     if(!pendingQueue().length)return;
@@ -291,7 +341,9 @@
         updateEdit(item.id,{hd_queue_state:'running',hd_queue_error:''}); rebuild(); syncQueue();
         try {
           const image=await loadQueueImage(item);
-          const result=await submitGraphic(item.hd_queue_method==='element'?'element':wideKind(item.hd_queue_method),item.id,image,item.hd_queue_prompt||rememberedPrompt);
+          const result=item.hd_queue_method==='external'
+            ? await submitExternalGraphic(item.id,image,item.hd_queue_prompt||rememberedPrompt)
+            : await submitGraphic(item.hd_queue_method==='element'?'element':wideKind(item.hd_queue_method),item.id,image,item.hd_queue_prompt||rememberedPrompt);
           updateEdit(item.id,{hd_queue:false,hd_queue_state:'done',hd_queue_last_file:result.file,hd_queue_error:''}); finished++;
           if (selected?.id===item.id && mode.startsWith('graphics')) {layoutInfo.textContent=`Kolejka: zapisano ${result.width} × ${result.height} px.`; await showLayouts(item.id,result.file);}
         } catch(error) {
@@ -410,9 +462,11 @@
       if (mode.startsWith('graphics')) {if(selected?.id===id){layoutProgress.hidden = true; layoutProgress.value = 0;} setLayoutButtons(!image.hidden && image.complete);}
     }
   }
-  element4k.onclick = () => createLayout('element');
+  element4k.onclick = () => { if(mode==='graphics_queue') selectQueueMethod('element'); else {wideMethod.value='element';syncQueue();} };
   const externalMessages=new Map();
   external4k.onclick = async () => {
+    if(mode==='graphics_queue'){selectQueueMethod('external');return;}
+    if(!forceExternalRun){wideMethod.value='external';syncQueue();return;}
     const item=selected,image=$('graphicImage');
     if(!item||!mode.startsWith('graphics')||!sourceUsable||image.hidden||!image.naturalWidth||runningLayouts.size||queueRunning){
       layoutInfo.textContent='Wybierz grafikę z podglądem i poczekaj na zakończenie bieżącego zadania.';return;
@@ -528,6 +582,7 @@
     $('list').replaceChildren();queueRows.clear();
     for(const item of filtered){
       const row=document.createElement('button');row.type='button';
+      row.draggable=true;row.dataset.queueId=item.id;
       const name=document.createElement('span');name.className='job-name';name.textContent=item.id;
       const state=document.createElement('span');state.className='job-status';
       const method=document.createElement('span');method.className='job-method';
@@ -535,11 +590,24 @@
       const progress=document.createElement('progress');progress.className='job-progress';
       const approval=document.createElement('span');approval.className='job-approval';
       row.append(name,state,method,phase,progress,approval);row.onclick=()=>open(item);
+      row.ondragstart=event=>{event.dataTransfer?.setData('text/plain',item.id);row.classList.add('dragging');};
+      row.ondragend=()=>row.classList.remove('dragging');
+      row.ondragover=event=>{event.preventDefault();row.classList.add('drag-over');};
+      row.ondragleave=()=>row.classList.remove('drag-over');
+      row.ondrop=event=>{
+        event.preventDefault();row.classList.remove('drag-over');
+        const from=event.dataTransfer?.getData('text/plain'),to=item.id;if(!from||from===to)return;
+        const source=current(jobs.find(x=>x.id===from)),target=current(item);if(!source||!target)return;
+        const a=Number(source.hd_queue_order||0),b=Number(target.hd_queue_order||0);
+        updateEdit(from,{hd_queue_order:b-0.5});
+        updateEdit(to,{hd_queue_order:a+0.5});
+        rebuild();
+      };
       queueRows.set(item.id,{item,row,state,method,phase,progress,approval});
       refreshQueueRow(item.id);$('list').append(row);
     }
     if(!filtered.length){const empty=document.createElement('div');empty.className='queue-empty';empty.textContent=jobs.length?'Brak zadań w tym filtrze.':'Kolejka jest pusta. Zaznacz grafiki w zakładce Grafiki.';$('list').append(empty);}
-    if(!selected){$('graphicPanel').hidden=true;$('title').textContent='Kolejka 16:9';$('meta').textContent='Wybierz zadanie z listy, aby porównać wersje.';}
+    if(!selected){$('graphicPanel').hidden=true;$('title').textContent='Kolejka';$('meta').textContent='Wybierz zadanie z listy, aby porównać wersje.';}
   }
   const originalRebuild = rebuild;
   const expandedGroups=new Set(['640x480']);
@@ -685,7 +753,8 @@
     if(mode==="videos"){openVideo(item);return;}
     if (!mode.startsWith('graphics')) return;
     const value = current(item);
-    wideMethod.value = wideKind(value.hd_queue?value.hd_queue_method:value.hd_method_preference);
+    const queuedMethod=value.hd_queue_method||value.hd_method_preference||'wide_texture';
+    wideMethod.value=Array.from(wideMethod.options).some(option=>option.value===queuedMethod)?queuedMethod:'wide_texture';
     versionFeedback('');
     prompt.value = value.hd_queue_prompt?.trim() || rememberedPrompt;
     syncQueue();

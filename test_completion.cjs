@@ -83,7 +83,7 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   approve.onclick();assert.equal(run('edit.graphic.hd_graphic'),files[0]);assert.equal(run('edit.graphic.status'),'gotowe');assert.equal(els.get('tabGraphicsPercent').textContent,'50%');assert(els.get('list').children[0].children[1].children[0].className.includes('row-done'));
   const image=els.get('graphicImage');
   image.complete=true;image.naturalWidth=320;image.naturalHeight=272;image.src='graphics_preview/graphic.png';image.onload();
-  const external=els.get('graphicToolbar').children.find(e=>e.textContent.includes('Przeskaluj pod 4K 16:9'));
+  const external=els.get('graphicToolbar').children.find(e=>e.textContent.includes('Doskaluj do 4K 16:9'));
   storage['neverhoodpl-graphic-ai-v1']=JSON.stringify({provider:'vertex',projectId:'test-project',location:'europe-west4',apiKey:''});
   const pendingExternal=external.onclick();
   assert.equal(external.disabled,true);

@@ -72,4 +72,4 @@ $('uploadGraphic').onclick=()=>$('graphicUpload').click();$('graphicUpload').onc
 // Health check is local only. It never calls an external provider.
 async function checkServer(){serverReady=false;if(location.protocol==='http:'&&location.hostname==='127.0.0.1')try{const r=await fetch('/api/health',{cache:'no-store'});const j=await r.json();serverReady=r.ok&&j.ok===true}catch{}updateBadge();refreshAI()}
 changeMode('texts');updateBadge();checkServer();
-</script><script src="review_fix.js?v=0.3.42"></script></body></html>
+</script><script src="review_fix.js?v=0.3.43"></script></body></html>

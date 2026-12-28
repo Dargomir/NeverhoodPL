@@ -216,3 +216,8 @@
 - Kept one global "Zapisz ustawienia AI" action and added outside-click save/close.
 - Graphics settings now show only "Sprawdź połączenie" inside the provider section.
 
+## 0.3.43
+- Generalized the graphics queue wording and added per-item method selection.
+- PC/API actions now act as method toggles; execution happens via “Wykonaj teraz” or the queue.
+- Added drag-and-drop ordering for queued graphics.
+
