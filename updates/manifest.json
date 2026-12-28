@@ -1,7 +1,7 @@
 {
-  "version": "0.3.20",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/50638723d42bfac90ec222a32c7628b1ca5649c3/releases/NeverhoodPL-0.3.20-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/76c05dd66d5cdc7d0d2f45f73e3ff9149e4686c1",
-  "sha256": "67596e1ad6efd15e4e85c7481d8c1cddaaf3d4faa6ac4c8006ac262658052bcb",
-  "notes": "BAT przechodzą na python, gdy py -3 nie działa; poprawiona instalacja AI."
+  "version": "0.3.22",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/a62cd98750478a8efa6707c6933a034f78928365/releases/NeverhoodPL-0.3.22-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/18f73ccb6ffc70ea778dc82f318119bf62ac5f3f",
+  "sha256": "24f6be13f75ab10fba5ba8297a5278777be396e22c3af05b61a5ae916bfc52f",
+  "notes": "Naprawiono rozpakowywanie archiwum ComfyUI .7z przez 7-Zip."
 }
