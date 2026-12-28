@@ -15,7 +15,14 @@
   layoutInfo.setAttribute('role', 'status');
   const layoutResults = document.createElement('div');
   layoutResults.className = 'row';
-  $('graphicPanel').append(layoutInfo, layoutResults);
+  const layoutPreview = document.createElement('img');
+  layoutPreview.hidden = true;
+  layoutPreview.alt = 'Podgl�d wygenerowanej wersji 4K';
+  layoutPreview.style.cssText = 'display:block;max-width:100%;max-height:520px;object-fit:contain;background:#111;border:1px solid #48524c;margin-top:10px;image-rendering:auto;cursor:zoom-in';
+  const layoutProgress = document.createElement('progress');
+  layoutProgress.max = 1; layoutProgress.value = 0; layoutProgress.hidden = true;
+  layoutProgress.style.cssText = 'display:block;width:100%;margin-top:8px';
+  $('graphicPanel').append(layoutInfo, layoutProgress, layoutPreview, layoutResults);
   const runningLayouts = new Set();
   const setLayoutButtons = enabled => {
     element4k.disabled = widescreen4k.disabled = !enabled;
@@ -34,6 +41,10 @@
         link.textContent = file.includes('_wide_') ? 'PNG 4K 16:9' : 'PNG element 4K';
         link.title = file;
         layoutResults.append(link);
+      }
+      if (result.files?.length) {
+        layoutPreview.src = result.files[0] + '?preview=' + Date.now();
+        layoutPreview.hidden = false;
       }
     } catch { /* Panel can still be viewed when opened as a local HTML file. */ }
   };
@@ -58,6 +69,7 @@
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, Math.floor((width-w)/2), Math.floor((height-h)/2), w, h);
     runningLayouts.add(id); setLayoutButtons(false);
+    layoutProgress.hidden = false; layoutProgress.removeAttribute('value');
     layoutInfo.textContent = `Zapisuj� podgl�d ${width} � ${height}`;
     try {
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
@@ -68,6 +80,8 @@
       const result = await response.json();
       if (!response.ok) throw Error(result.error || 'Nie uda�o si� zapisa� obrazu.');
       if (selected?.id === id && mode.startsWith('graphics')) {
+        layoutPreview.src = result.file + '?preview=' + Date.now();
+        layoutPreview.hidden = false;
         layoutInfo.textContent = `Zapisano ${width} � ${height}. Jest to korekta rozmiaru, nie rekonstrukcja AI. Orygina� zachowany.`;
         await showLayouts(id);
       }
@@ -75,6 +89,7 @@
       if (selected?.id === id) layoutInfo.textContent = error.message || 'Uruchom lokalny serwer.';
     } finally {
       runningLayouts.delete(id);
+      layoutProgress.hidden = true; layoutProgress.value = 0;
       if (selected?.id === id && mode.startsWith('graphics')) setLayoutButtons(!image.hidden && image.complete);
     }
   }
@@ -101,6 +116,8 @@
     const value = current(item);
     setLayoutButtons(false);
     layoutResults.replaceChildren();
+    layoutPreview.hidden = true; layoutPreview.removeAttribute('src');
+    layoutProgress.hidden = true; layoutProgress.value = 0;
     layoutInfo.textContent = '4K element: �4,5. 4K 16:9: dopasowanie bez rozci�gania i czarne boki. Zapis osobnego podgl�du PNG.';
     showLayouts(value.id);
     const image = $('graphicImage');

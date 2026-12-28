@@ -1,5 +1,9 @@
 # Changelog Neverhood PL
 
+## 0.3.16
+- Wygenerowana wersja 4K pojawia si� od razu w panelu pod oryginalnym podgl�dem.
+- Dodano widoczny stan zapisu podczas tworzenia PNG.
+
 ## 0.3.15
 - Dwa tryby geometrycznego podgl�du PNG: element �4,5 oraz 4K 16:9 3840�2160 bez rozci�gania.
 - Osobny zapis wersji w `extracted/graphics_4k`, bez zmiany orygina�u i statusu t�umaczenia.
