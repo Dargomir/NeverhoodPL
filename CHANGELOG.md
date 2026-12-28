@@ -1,5 +1,12 @@
 # Changelog Neverhood PL
 
+## 0.3.27
+- Przeorganizowano widok grafik: status przy nazwie, brak pól tłumaczeniowych, lupy nad obrazami, kolejka między trybami skalowania, większe odstępy.
+- Ponowne generowanie z zachowaniem historii, menu wersji z usuwaniem pojedynczych wyników i lokalnym koszem odzyskiwania.
+- Wgrywanie własnej grafiki jako nowa wersja po prawej; oryginalny podgląd pozostaje bez zmian.
+- Powiększenie zamyka się po kliknięciu poza obrazem, a status „Bez zmian” można cofnąć.
+- Import JSON zachowuje kolejkę i zatwierdzenia wersji grafik.
+
 ## 0.3.26
 - Domyślna metoda 16:9 dwuetapowa: globalna kompozycja, skalowanie AI, pełnokadrowy przebieg z maską krawędzi w 1536 × 864 i przywrócenie oryginalnego środka w 4K.
 - Zachowano metodę szybką do porównania; kolejka zapisuje metodę każdej pozycji, a wersje wyników mają rozróżnialne etykiety.

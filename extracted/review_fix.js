@@ -1,6 +1,8 @@
 (() => {
   // Local AI processing of the image supplied by the panel; drafts are kept separately.
-  const graphicActions = $('uploadGraphic').parentNode;
+  const graphicActions = $('graphicToolbar');
+  const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
+  const originalZoom = $('zoomGraphic');
   const element4k = document.createElement('button');
   const widescreen4k = document.createElement('button');
   const wideMethod = document.createElement('select');
@@ -45,25 +47,37 @@
   prompt.maxLength = 2000; prompt.style.width = '100%';
   const queueRow = document.createElement('div'); queueRow.className = 'row';
   const queueLabel = document.createElement('label');
+  queueLabel.className='graphic-queue-check'; queueLabel.id='graphicQueueLabel';
   const queueCheck = document.createElement('input'); queueCheck.type = 'checkbox';
   const queueText = document.createElement('span'); queueText.textContent = ' Dodaj do kolejki 16:9';
   queueLabel.append(queueCheck, queueText);
   const queueStart = document.createElement('button'); queueStart.type = 'button'; queueStart.textContent = 'Uruchom kolejkę 16:9';
   const queueInfo = document.createElement('span'); queueInfo.className = 'note'; queueInfo.setAttribute('role','status');
-  queueRow.append(queueLabel,queueStart,queueInfo);
+  graphicActions.insertBefore(queueLabel,widescreen4k);
+  queueRow.className='row graphic-queue-actions';
+  queueRow.append(queueStart,queueInfo);
   const versions4k = document.createElement('select');
   versions4k.setAttribute('aria-label', 'Wersja grafiki 4K');
-  const approve4k = document.createElement('button'); approve4k.textContent = 'Zatwierdź wersję 4K'; approve4k.disabled = true;
+  versions4k.hidden=true;
+  const versionMenu=document.createElement('details');versionMenu.className='graphic-version-menu';
+  const versionSummary=document.createElement('summary');versionSummary.textContent='Brak wersji';
+  const versionList=document.createElement('div');versionList.className='graphic-version-list';
+  versionMenu.append(versionSummary,versionList);
+  const retry4k=document.createElement('button');retry4k.textContent='↻ Generuj ponownie';retry4k.disabled=true;
+  const resultActions=document.createElement('div');resultActions.className='graphic-version-actions';
+  const approve4k = document.createElement('button'); approve4k.textContent = 'Zatwierdź wersję 4K'; approve4k.className='primary';approve4k.disabled = true;
   approve4k.onclick = () => {
-    if (!selected || !versions4k.value || !versions4k.value.includes('_ai_')) return;
+    if (!selected || !versions4k.value) return;
     updateEdit(selected.id, {hd_graphic: versions4k.value});
     approve4k.textContent = '✓ Zatwierdzona wersja 4K';
     approve4k.disabled = true;
+    updateVersionMenu();
   };
   const syncApproval = () => {
     const approved = selected && current(selected).hd_graphic === versions4k.value && versions4k.value;
     approve4k.textContent = approved ? '✓ Zatwierdzona wersja 4K' : 'Zatwierdź wersję 4K';
-    approve4k.disabled = !!approved || !versions4k.value.includes('_ai_');
+    approve4k.disabled = !!approved || !versions4k.value;
+    retry4k.disabled = !versions4k.value || !sourceUsable || queueRunning || runningLayouts.size>0;
   };
   const compare = document.createElement('div');
   compare.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:12px;align-items:start';
@@ -71,8 +85,13 @@
   const originalImage = $('graphicImage');
   const resultZoom = document.createElement('button');
   resultZoom.type = 'button'; resultZoom.textContent = '🔍 Powiększ wynik'; resultZoom.disabled = true;
-  left.append(originalLabel, originalImage, $('graphicEmpty'));
-  right.append(generatedLabel, layoutPreview, resultZoom, versions4k, approve4k, layoutResults);
+  const originalHead=document.createElement('div');originalHead.className='graphic-preview-head';
+  const resultHead=document.createElement('div');resultHead.className='graphic-preview-head';
+  originalHead.append(originalLabel,originalZoom);
+  resultHead.append(generatedLabel,resultZoom);
+  resultActions.append(versions4k,versionMenu,retry4k,approve4k,uploadGraphic,graphicUpload);
+  left.append(originalHead, originalImage, $('graphicEmpty'));
+  right.append(resultHead, layoutPreview, resultActions, layoutResults);
   compare.append(left,right);
   $('graphicPanel').append(prompt, queueRow, layoutInfo, layoutProgress, compare);
   let dismissZoom = null;
@@ -88,23 +107,34 @@
     const caption = document.createElement('span'); caption.textContent = `${name} — ${selected?.id || ''} (${image.naturalWidth} × ${image.naturalHeight} px)`;
     const actual = document.createElement('button'); actual.type = 'button'; actual.textContent = '100% / Dopasuj';
     const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Zamknij ×';
-    const viewport = document.createElement('div'); viewport.style.cssText = 'flex:1;min-height:0;overflow:auto;text-align:center';
+    const viewport = document.createElement('div'); viewport.style.cssText = 'flex:1;min-height:0;overflow:auto;display:flex';
     const enlarged = document.createElement('img'); enlarged.src = source;
     let fitted = true;
-    const resize = () => { enlarged.style.cssText = fitted ? 'width:100%;height:100%;object-fit:contain;display:block;margin:auto' : 'width:auto;height:auto;max-width:none;max-height:none;display:block;margin:auto'; };
-    resize(); actual.onclick = () => { fitted = !fitted; resize(); };
+    const resize = () => {
+      const ratio=Math.min(viewport.clientWidth/image.naturalWidth,viewport.clientHeight/image.naturalHeight);
+      enlarged.style.cssText='max-width:none;max-height:none;display:block;margin:auto;flex:none;object-fit:contain';
+      enlarged.style.width=fitted&&ratio>0?Math.floor(image.naturalWidth*ratio)+'px':image.naturalWidth+'px';
+      enlarged.style.height=fitted&&ratio>0?Math.floor(image.naturalHeight*ratio)+'px':image.naturalHeight+'px';
+    };
+    actual.onclick = () => { fitted = !fitted; resize(); };
     const onKey = event => { if (event.key === 'Escape') {event.preventDefault();event.stopPropagation();dismissZoom?.();} };
-    dismissZoom = () => {overlay.remove();document.removeEventListener('keydown', onKey, true);dismissZoom = null;};
+    dismissZoom = () => {overlay.remove();document.removeEventListener('keydown', onKey, true);window.removeEventListener?.('resize',resize);dismissZoom = null;};
     close.onclick = () => dismissZoom?.();
+    overlay.onclick = event => {
+      if(event.target===enlarged || event.target===actual || event.target===close) return;
+      dismissZoom?.();
+    };
     document.addEventListener('keydown',onKey,true);
     bar.append(caption,actual,close); viewport.append(enlarged); overlay.append(bar,viewport); document.body.append(overlay);
+    resize();window.addEventListener?.('resize',resize);
   }
   layoutPreview.onclick = event => showZoom(layoutPreview, 'Wynik 4K', event);
   resultZoom.onclick = event => showZoom(layoutPreview, 'Wynik 4K', event);
   layoutPreview.addEventListener('load', () => {resultZoom.disabled = layoutPreview.hidden || !layoutPreview.naturalWidth;});
   layoutPreview.addEventListener('error', () => {resultZoom.disabled = true;});
-  versions4k.onchange = () => { if (versions4k.value) {resultZoom.disabled=true;layoutPreview.src = versions4k.value;layoutPreview.hidden=false;} syncApproval(); };
+  versions4k.onchange = () => { if (versions4k.value) {resultZoom.disabled=true;layoutPreview.src = versions4k.value;layoutPreview.hidden=false;} syncApproval(); updateVersionMenu(); };
   const runningLayouts = new Set();
+  let sourceUsable=false;
   let queueRunning = false, queueActive = null, queueMessage = '';
   const graphicsItems = () => [...new Map([...(d.graphics_all || []), ...(d.graphics_known || [])].map(x => [x.id,x])).values()];
   const pendingQueue = () => graphicsItems().filter(x => current(x).hd_queue === true);
@@ -183,36 +213,71 @@
     } finally { queueRunning=false; queueActive=null; syncQueue(); if(mode.startsWith('graphics')) setLayoutButtons(!originalImage.hidden && originalImage.complete); }
   };
   const setLayoutButtons = enabled => {
+    sourceUsable=!!enabled;
     element4k.disabled = widescreen4k.disabled = !(enabled && !queueRunning && runningLayouts.size===0);
+    retry4k.disabled = element4k.disabled || !versions4k.value;
   };
-  const showLayouts = async (id) => {
+  const kindOfVersion = file => file.includes('_wide_ai_detail_')?'wide_detail':file.includes('_wide_')?'wide':'element';
+  const labelOfVersion = (file,index,total) => `Wersja ${total-index} · ${file.includes('_ai_')?'AI':'własna / ręczna'} · ${kindOfVersion(file)==='wide_detail'?'16:9 dwuetapowy':kindOfVersion(file)==='wide'?'16:9 szybki':'element'}`;
+  function updateVersionMenu() {
+    versionList.replaceChildren();
+    const options=Array.from(versions4k.options), active=versions4k.value;
+    versionSummary.textContent=options.find(o=>o.value===active)?.textContent || 'Brak wersji';
+    for (const option of options) {
+      const row=document.createElement('div');row.className='graphic-version-row';
+      const choose=document.createElement('button');choose.type='button';choose.textContent=(selected&&current(selected).hd_graphic===option.value?'✓ ':'')+option.textContent;
+      if(option.value===active)choose.className='active';
+      choose.onclick=()=>{versions4k.value=option.value;versions4k.onchange();versionMenu.open=false;};
+      const discard=document.createElement('button');discard.type='button';discard.className='discard-version';discard.textContent='×';
+      discard.title='Usuń tę wersję';discard.setAttribute('aria-label','Usuń '+option.textContent);
+      discard.onclick=async event=>{
+        event.stopPropagation(); if(!selected)return;
+        const id=selected.id,file=option.value;
+        discard.disabled=true;
+        try {
+          const response=await fetch('/api/graphic-discard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,file})});
+          const data=await response.json();if(!response.ok)throw Error(data.error||'Nie udało się usunąć wersji.');
+          if(current({id}).hd_graphic===file)updateEdit(id,{hd_graphic:''});
+          if(selected?.id===id && mode.startsWith('graphics')){
+            const remaining=await showLayouts(id,versions4k.value===file?'':versions4k.value);
+            if(remaining && !remaining.some(f=>f.includes('_wide_')) && current(selected).hd_queue_state==='done') {updateEdit(id,{hd_queue_state:''});rebuild();}
+            layoutInfo.textContent='Wersja usunięta z listy.';
+          }
+        } catch(error) {if(selected?.id===id)layoutInfo.textContent=error.message;discard.disabled=false;}
+      };
+      row.append(choose,discard);versionList.append(row);
+    }
+    if(!options.length)versionMenu.open=false;
+  }
+  const showLayouts = async (id,preferred='') => {
     try {
       const response = await fetch('/api/graphic-layout?id=' + encodeURIComponent(id), {cache:'no-store'});
       const result = await response.json();
       if (selected?.id !== id || !mode.startsWith('graphics') || !response.ok) return;
       layoutResults.replaceChildren();
       versions4k.replaceChildren();
-      for (const file of result.files || []) {
-        const link = document.createElement('a');
-        link.href = file;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        link.textContent = 'Otwórz PNG';
-        link.title = file;
+      const files=result.files||[];
+      for (const file of files) {
         const option = document.createElement('option'); option.value = file;
-        option.textContent = `Wersja ${result.files.length - versions4k.options.length} · ${file.includes('_ai_') ? 'AI' : 'skalowanie geometryczne'} · ${file.includes('_wide_ai_detail_') ? '16:9 dwuetapowy' : file.includes('_wide_') ? '16:9 szybki' : 'element'}`;
+        option.textContent = labelOfVersion(file,versions4k.options.length,files.length);
         versions4k.append(option);
       }
-      if (result.files?.length) {
+      if (files.length) {
+        const approved=current(selected).hd_graphic;
+        const chosen=files.includes(preferred)?preferred:files.includes(approved)?approved:files[0];
+        versions4k.value=chosen;
         resultZoom.disabled = true;
-        layoutPreview.src = result.files[0] + '?preview=' + Date.now();
+        layoutPreview.src = chosen + '?preview=' + Date.now();
         layoutPreview.hidden = false;
         versions4k.disabled = false;
         generatedLabel.textContent = 'Wygenerowana wersja 4K';
       } else {
-        versions4k.disabled = true;
+        versions4k.disabled = true;versions4k.value='';layoutPreview.hidden=true;layoutPreview.removeAttribute('src');resultZoom.disabled=true;
+        generatedLabel.textContent='Brak wygenerowanej wersji';
       }
       syncApproval();
+      updateVersionMenu();
+      return files;
     } catch { /* Panel can still be viewed when opened as a local HTML file. */ }
   };
   async function createLayout(kind) {
@@ -237,7 +302,7 @@
         layoutPreview.src = result.file + '?preview=' + Date.now();
         layoutPreview.hidden = false;
         layoutInfo.textContent = `Zapisano wynik AI: ${result.width} × ${result.height}. Oryginał zachowany.`;
-        await showLayouts(id);
+        await showLayouts(id,result.file);
       }
     } catch (error) {
       if (selected?.id === id) layoutInfo.textContent = error.message || 'Uruchom lokalny serwer.';
@@ -249,6 +314,26 @@
   }
   element4k.onclick = () => createLayout('element');
   widescreen4k.onclick = () => createLayout(wideMethod.value==='wide'?'wide':'wide_detail');
+  retry4k.onclick = () => {if(versions4k.value)createLayout(kindOfVersion(versions4k.value));};
+  graphicUpload.onchange = async () => {
+    const file=graphicUpload.files?.[0],item=selected;
+    graphicUpload.value='';
+    if(!file || !item || !mode.startsWith('graphics'))return;
+    const id=item.id;
+    try {
+      const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Nie udało się odczytać obrazu.'));reader.readAsDataURL(file);});
+      const image=await new Promise((resolve,reject)=>{const img=document.createElement('img');img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Niepoprawny plik graficzny.'));img.src=data;});
+      const w=image.naturalWidth,h=image.naturalHeight;
+      if(w>8192||h>8192||w*h>40000000||!w||!h)throw Error('Niepoprawny rozmiar obrazu.');
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d');if(!ctx)throw Error('Nie można odczytać obrazu.');
+      ctx.drawImage(image,0,0);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(!blob)throw Error('Nie można zapisać obrazu PNG.');
+      const response=await fetch('/api/graphic-layout?id='+encodeURIComponent(id)+'&mode='+(w===3840&&h===2160?'wide':'element'),{method:'POST',headers:{'Content-Type':'image/png'},body:blob});
+      const result=await response.json();if(!response.ok)throw Error(result.error||'Nie udało się wgrać grafiki.');
+      if(selected?.id===id&&mode.startsWith('graphics')){await showLayouts(id,result.file);layoutInfo.textContent=`Wgrano własną wersję: ${w} × ${h} px. Oryginał zachowany.`;}
+    }catch(error){if(selected?.id===id)layoutInfo.textContent=error.message;}
+  };
   setLayoutButtons(false);
   const updateProgress = () => {
     const items = d[mode].map(current);
@@ -286,7 +371,8 @@
     generatedLabel.textContent = 'Wygenerowana wersja — pojawi się po zakończeniu';
     setLayoutButtons(false);
     layoutResults.replaceChildren();
-    versions4k.replaceChildren(); versions4k.disabled = true;
+    versions4k.replaceChildren(); versions4k.value=''; versions4k.disabled = true;
+    versionMenu.open=false;updateVersionMenu();
     syncApproval();
     layoutPreview.hidden = true; layoutPreview.removeAttribute('src');
     resultZoom.disabled = true;
@@ -311,8 +397,8 @@
       : 'Brak podglądu PNG. Uruchom extract_graphics.py na obrazie płyty, aby wygenerować podglądy.';
     const tryNext = () => {
       if (index >= sources.length) return;
-      image.onload = () => { image.hidden = false; empty.hidden = true; originalLabel.textContent = `Oryginał (${image.naturalWidth} × ${image.naturalHeight} px)`; if (zoomButton) zoomButton.disabled = false; setLayoutButtons(!runningLayouts.has(value.id)); };
-      image.onerror = () => { tryNext(); };
+      image.onload = () => { if(selected?.id!==value.id||!mode.startsWith('graphics'))return;image.hidden = false; empty.hidden = true; originalLabel.textContent = `Oryginał (${image.naturalWidth} × ${image.naturalHeight} px)`; if (zoomButton) zoomButton.disabled = false; setLayoutButtons(true); };
+      image.onerror = () => { if(selected?.id===value.id&&mode.startsWith('graphics'))tryNext(); };
       image.src = sources[index++];
     };
     tryNext();

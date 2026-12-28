@@ -70,6 +70,24 @@ def save_graphic_layout(root, ident, mode, raw, *, ai=False, detail=False):
     return {"file": f"graphics_4k/{name}", "width": width, "height": height}
 
 
+def discard_graphic_layout(root, ident, relative):
+    """Remove only a generated/uploaded version for this ID from the active list.
+    Keep the file in a local recovery folder outside the served tree.
+    """
+    ident = graphic_layout_id(ident)
+    if not isinstance(relative,str) or not re.fullmatch(
+            rf"graphics_4k/{re.escape(ident)}_(?:element|wide)_(?:ai_)?(?:detail_)?[0-9a-f]{{12}}\.png", relative):
+        raise ApiError("Niepoprawna ścieżka wersji grafiki.")
+    source = root / relative
+    if not source.is_file() or source.is_symlink() or source.resolve().parent != (root/"graphics_4k").resolve():
+        raise ApiError("Nie znaleziono tej wersji grafiki.")
+    trash = root.parent / "graphics_4k_trash"
+    trash.mkdir(exist_ok=True)
+    destination = trash / f"{uuid.uuid4().hex}_{source.name}"
+    source.rename(destination)
+    return {"ok": True, "file": relative}
+
+
 # Generic local image processing. No remote image service is used.
 GRAPHIC_LOCK = threading.Lock()
 GRAPHIC_PROGRESS = {}
@@ -571,8 +589,9 @@ class ReviewHandler(SimpleHTTPRequestHandler):
             try:
                 ident = graphic_layout_id(urllib.parse.parse_qs(parts.query).get("id", [""])[0])
                 folder = ROOT / "graphics_4k"
-                files = sorted(folder.glob(f"{ident}_*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-                return self._json(200, {"files": [f"graphics_4k/{p.name}" for p in files[:30]]})
+                pattern = re.compile(rf"{re.escape(ident)}_(?:element|wide)_(?:ai_)?(?:detail_)?[0-9a-f]{{12}}\.png")
+                files = sorted((p for p in folder.glob(f"{ident}_*.png") if p.is_file() and pattern.fullmatch(p.name)), key=lambda p: p.stat().st_mtime, reverse=True)
+                return self._json(200, {"files": [f"graphics_4k/{p.name}" for p in files]})
             except (ApiError, OSError) as exc:
                 return self._json(400, {"error": str(exc)})
         if self.path == "/":
@@ -581,6 +600,21 @@ class ReviewHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parts = urllib.parse.urlsplit(self.path)
+        if parts.path == "/api/graphic-discard":
+            if not self._local_origin() or not self.headers.get("Content-Type","").lower().startswith("application/json"):
+                return self._json(403,{"error":"Wymagany jest lokalny panel."})
+            try:
+                length = int(self.headers.get("Content-Length","0"))
+                if not 0 < length <= 4096:
+                    raise ApiError("Niepoprawny rozmiar żądania.")
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload,dict):
+                    raise ApiError("Niepoprawne żądanie.")
+                return self._json(200,discard_graphic_layout(ROOT,payload.get("id"),payload.get("file")))
+            except (ApiError,ValueError,TypeError) as exc:
+                return self._json(400,{"error":str(exc)})
+            except OSError:
+                return self._json(500,{"error":"Nie można przenieść wersji do kosza."})
         if parts.path in ("/api/graphic-layout", "/api/graphic-ai"):
             if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
                 return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})

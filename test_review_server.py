@@ -174,5 +174,23 @@ class ProviderTests(unittest.TestCase):
             inpaint.assert_not_called()
             upscale.assert_called_once()
 
+    def test_discard_only_selected_version(self):
+        from PIL import Image
+        data=io.BytesIO(); Image.new('RGB',(8,4)).save(data,'PNG')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'extracted';root.mkdir()
+            first=s.save_graphic_layout(root,'TEST_1','element',data.getvalue(),ai=True)
+            second=s.save_graphic_layout(root,'TEST_1','element',data.getvalue())
+            other=s.save_graphic_layout(root,'TEST_10','element',data.getvalue(),ai=True)
+            for ident,path in [('TEST_1',other['file']),('TEST_1','../'+first['file']),('TEST_1','graphics_preview/TEST_1.png')]:
+                with self.assertRaises(s.ApiError):s.discard_graphic_layout(root,ident,path)
+            s.discard_graphic_layout(root,'TEST_1',first['file'])
+            self.assertFalse((root/first['file']).exists())
+            self.assertTrue((root/second['file']).exists())
+            self.assertTrue((root/other['file']).exists())
+            trash=list((root.parent/'graphics_4k_trash').glob('*.png'))
+            self.assertEqual(len(trash),1)
+            self.assertEqual(trash[0].read_bytes(),data.getvalue())
+
 
 if __name__ == '__main__':unittest.main()

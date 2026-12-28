@@ -3,22 +3,28 @@ const html = fs.readFileSync('extracted/review.html', 'utf8');
 assert.equal((html.match(/id="noChange"/g)||[]).length, 1);
 assert.equal((html.match(/id="zoomGraphic"/g)||[]).length, 1);
 assert(html.indexOf('id="noChange"') < html.indexOf('id="graphicPanel"'));
+assert(html.indexOf('id="status"') < html.indexOf('id="graphicPanel"'));
+assert(html.includes('id="translationFields"'));
+assert(html.includes('id="graphicToolbar"'));
 const els = new Map(), storage = {};
 class Element {
   constructor(){this.value='';this.textContent='';this.children=[];this.handlers={};this.style={};this.classList={toggle(){}}}
-  replaceChildren(...v){this.children=v} append(...v){this.children.push(...v)}
+  replaceChildren(...v){this.children=v} append(...v){for(const node of v){if(node._parent)node._parent.children=node._parent.children.filter(x=>x!==node);node._parent=this;this.children.push(node)}}
   get parentNode(){return this._parent || (this._parent=new Element())} get options(){return this.children}
-  insertBefore(el){this.children.push(el)} setAttribute(){}
+  insertBefore(el,before){if(el._parent)el._parent.children=el._parent.children.filter(x=>x!==el);el._parent=this;const i=this.children.indexOf(before);if(i<0)this.children.push(el);else this.children.splice(i,0,el)} setAttribute(){}
+  remove(){if(this._parent)this._parent.children=this._parent.children.filter(x=>x!==this)}
   addEventListener(k,f){this.handlers[k]=f} pause(){} load(){} removeAttribute(){}
   showModal(){} close(){} click(){this.onclick?.()}
 }
 const texts=[{id:'one',english:'Original',polish:'',status:'do_tlumaczenia'},{id:'two',english:'Other',polish:'',status:'do_tlumaczenia'}];
 const g={id:'graphic',status:'do_przegladu',width:320,height:272};
 let fail=false, healthy=true;
+const body=new Element(), files=['graphics_4k/graphic_wide_ai_detail_aaaaaaaaaaaa.png','graphics_4k/graphic_element_ai_bbbbbbbbbbbb.png'];
+const generationCalls=[];
 const context={window:{NEVERHOOD_DATA:{texts,audio:[],graphics_known:[g],graphics_all:[g]}},
-  document:{getElementById:id=>{if(!els.has(id))els.set(id,new Element());return els.get(id)},createElement:()=>new Element(),querySelector:()=>null},
-  localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},location:{protocol:'http:',hostname:'127.0.0.1'},URL,Blob,TypeError,
-  fetch:async(url)=>{if(url==='/api/health') {if(!healthy)throw TypeError('Failed to fetch');return {ok:true,json:async()=>({ok:true})}}if(fail)throw TypeError('Failed to fetch');return{ok:true,json:async()=>({translation:'Tłumaczenie',model:'test'})}}};
+  document:{getElementById:id=>{if(!els.has(id))els.set(id,new Element());return els.get(id)},createElement:tag=>{const el=new Element();if(tag==='canvas'){el.getContext=()=>({drawImage(){}});el.toBlob=fn=>fn(new Blob(['test'],{type:'image/png'}))}return el},querySelector:()=>null,body,addEventListener(){},removeEventListener(){}},
+  localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},location:{protocol:'http:',hostname:'127.0.0.1'},URL,Blob,TypeError,setInterval,clearInterval,
+  fetch:async(url,settings)=>{if(url==='/api/health') {if(!healthy)throw TypeError('Failed to fetch');return {ok:true,json:async()=>({ok:true})}}if(fail)throw TypeError('Failed to fetch');if(url.startsWith('/api/graphic-layout?'))return{ok:true,json:async()=>({files:[...files]})};if(url.startsWith('/api/graphic-ai?')){generationCalls.push(url);const file='graphics_4k/graphic_element_ai_cccccccccccc.png';files.unshift(file);return{ok:true,json:async()=>({file,width:1440,height:1224})};}if(url==='/api/graphic-discard'){const {id,file}=JSON.parse(settings.body);assert.equal(id,'graphic');files.splice(files.indexOf(file),1);return{ok:true,json:async()=>({ok:true})};}return{ok:true,json:async()=>({translation:'Tłumaczenie',model:'test'})}}};
 vm.createContext(context);
 const run=s=>vm.runInContext(s,context);
 run([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1]);
@@ -35,7 +41,11 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   assert.equal(run('edit.graphic.status'),'gotowe_bez_zmian');
   assert.equal(els.get('status').value,'gotowe_bez_zmian');
   assert(els.get('progress').textContent.includes('cały projekt 2 / 3'));
-  const queueRow=els.get('graphicPanel').children[1], check=queueRow.children[0].children[0], start=queueRow.children[1];
+  assert.equal(els.get('translationFields').hidden,true);
+  run('markNoChange()');
+  assert.equal(run('edit.graphic.status'),'do_przegladu');
+  assert(!els.get('noChange').className.includes('is-done'));
+  const queueRow=els.get('graphicPanel').children[1], check=els.get('graphicToolbar').children.find(e=>e.id==='graphicQueueLabel').children[0], start=queueRow.children[0];
   check.checked=true;check.onchange();
   assert.equal(run('edit.graphic.hd_queue'),true);
   assert.equal(run('edit.graphic.hd_queue_state'),'queued');
@@ -48,7 +58,33 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   check.checked=false;check.onchange();
   assert.equal(run('edit.graphic.hd_queue'),false);
   assert.equal(start.disabled,true);
+  await new Promise(r=>setImmediate(r));
+  const compare=els.get('graphicPanel').children[4],original=compare.children[0],right=compare.children[1],actions=right.children[2];
+  const menu=actions.children[1],retry=actions.children[2],approve=actions.children[3];
+  assert.equal(retry.textContent,'↻ Generuj ponownie');
+  assert.equal(original.children[0].children[1],els.get('zoomGraphic'));
+  assert.equal(actions.children[4],els.get('uploadGraphic'));
+  assert.equal(menu.children[1].children.length,2);
+  approve.onclick();assert.equal(run('edit.graphic.hd_graphic'),files[0]);
+  const image=els.get('graphicImage');
+  image.complete=true;image.naturalWidth=320;image.naturalHeight=272;image.src='graphics_preview/graphic.png';image.onload();
+  assert.equal(retry.disabled,false);
+  els.get('zoomGraphic').onclick({preventDefault(){},stopPropagation(){}});
+  assert.equal(body.children.length,1);
+  const overlay=body.children[0],viewport=overlay.children[1],zoomed=viewport.children[0];
+  overlay.onclick({target:zoomed});assert.equal(body.children.length,1);
+  overlay.onclick({target:viewport});assert.equal(body.children.length,0);
+  await menu.children[1].children[0].children[1].onclick({stopPropagation(){}});
+  assert.equal(files.length,1);assert.equal(run('edit.graphic.hd_graphic'),'');
+  assert.equal(menu.children[1].children.length,1);
+  retry.onclick();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(generationCalls.length,1);
+  assert(generationCalls[0].includes('mode=element'));
+  assert.equal(files.length,2);
+  assert.equal(menu.children[1].children.length,2);
   run("changeMode('texts');open(d.texts[1]);config.apiKey='TEST';storeConfig()");
+  assert.equal(els.get('translationFields').hidden,false);
   fail=true;healthy=false;
   await run('translate()');
   assert(els.get('aiStatus').textContent.includes('Brak połączenia z serwerem lokalnym'));
@@ -57,5 +93,5 @@ run(fs.readFileSync('extracted/review_fix.js','utf8'));
   await run('translate()');
   assert.equal(run('edit.two.polish'),'Tłumaczenie');
   assert.equal(run('edit.two.status'),'w_toku');
-  console.log('PASS: completion, queue marking/persistence and deduplication, reconnect after failed fetch');
+  console.log('PASS: completion toggle, graphics-only UI, queue, zoom backdrop, discard, retry and reconnect');
 })().catch(err=>{console.error(err);process.exitCode=1});
