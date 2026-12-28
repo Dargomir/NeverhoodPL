@@ -1,7 +1,7 @@
 {
-  "version": "0.3.31",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/02fff06112068c332f66ba0f58b60b2c8a486a2d/releases/NeverhoodPL-0.3.31-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/f727fb1facc83dbe6d0adcd209d1b39f813bcda2",
-  "sha256": "3e710317df0298ca61d0f06a6755a4c30ab58004c5d56b49ee4190fae8412f7a",
-  "notes": "Unified approvals, green completed rows, tab completion percentages and 4K video default."
+  "version": "0.3.32",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/a43985ea7fe72a461e824dbe03dc796474b6e749/releases/NeverhoodPL-0.3.32-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/70060ca505f8dd3407b0d3ebd79adf85eb5fa511",
+  "sha256": "3b85741cc9939f32694bb7027cabfc31449a6a712c660f7d58e55bb087f8fa8a",
+  "notes": "Opt-in Replicate FLUX Fill outpainting test with free-run eligibility."
 }
