@@ -1,7 +1,7 @@
 {
-  "version": "0.3.24",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/43bda5c99fed5fc5c3a4e31f99f07d1cb4c8862c/releases/NeverhoodPL-0.3.24-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/9874d9ec80057dec10c5d1bb29f18921b6b784e1",
-  "sha256": "7a699804f7bc108f7f3331b5f399b31dd90de17f925dffd6241a700664028d9a",
-  "notes": "Manifest GitHub API i RAW; wybór najnowszej poprawnej wersji."
+  "version": "0.3.25",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/de41d941496eb91a262e54455927b79bf56f614e/releases/NeverhoodPL-0.3.25-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/6f2e3b53cc72b0918cf7b1556a0914bacfdb0d31",
+  "sha256": "b7396e61accb346f9897d8d81fc448fca430e198b309a736d472d5b800a2225a",
+  "notes": "Image zoom, 16:9 queue, improved outpainting context."
 }
