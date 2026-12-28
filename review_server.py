@@ -624,6 +624,39 @@ def check_replicate_token(token):
         raise ApiError("Replicate: token jest nieprawidłowy albo konto nie ma dostępu. "+detail) from exc
 
 
+def generate_vertex_outpaint(root, ident, raw, prompt, project, location):
+    from PIL import Image, ImageDraw
+    ident=graphic_layout_id(ident)
+    if not isinstance(project,str) or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]",project.strip()):
+        raise ApiError("Niepoprawny Google Cloud Project ID.")
+    location=(location or "europe-west4").strip()
+    if not re.fullmatch(r"[a-z0-9-]+",location): raise ApiError("Niepoprawny region Vertex AI.")
+    try:
+        token=subprocess.run(["gcloud","auth","application-default","print-access-token"],capture_output=True,text=True,timeout=30,check=True).stdout.strip()
+    except (FileNotFoundError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+        raise ApiError("Nie udało się pobrać tokenu ADC. Uruchom gcloud auth application-default login.") from exc
+    if not token: raise ApiError("gcloud nie zwróciło tokenu ADC.")
+    with Image.open(io.BytesIO(raw)) as opened:
+        if opened.format!="PNG" or opened.width*opened.height>8_000_000: raise ApiError("Wymagany PNG do 8 megapikseli.")
+        source=opened.convert("RGB")
+    canvas_size=(1024,576);box=fit_box(source.size,canvas_size)
+    canvas=Image.new("RGB",canvas_size,(0,0,0));canvas.paste(source.resize((box[2]-box[0],box[3]-box[1]),Image.Resampling.LANCZOS),box[:2])
+    mask=Image.new("L",canvas_size,255);ImageDraw.Draw(mask).rectangle(box,fill=0)
+    def b64(image):
+        buf=io.BytesIO();image.save(buf,"PNG");return __import__("base64").b64encode(buf.getvalue()).decode("ascii")
+    payload={"instances":[{"prompt":prompt or "Continue the existing clay surface, texture, lighting and shapes. Do not add objects, text, buttons, screens or repeated patterns.","referenceImages":[{"referenceType":"REFERENCE_TYPE_RAW","referenceId":1,"referenceImage":{"bytesBase64Encoded":b64(canvas)}},{"referenceType":"REFERENCE_TYPE_MASK","referenceId":2,"referenceImage":{"bytesBase64Encoded":b64(mask)},"maskImageConfig":{"maskMode":"MASK_MODE_USER_PROVIDED","dilation":0.03}}]}],"parameters":{"editConfig":{"baseSteps":35},"editMode":"EDIT_MODE_OUTPAINT","sampleCount":1}}
+    url=f"https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/publishers/google/models/imagen-3.0-capability-001:predict"
+    request=urllib.request.Request(url,data=json.dumps(payload).encode("utf-8"),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+    try:
+        with urllib.request.urlopen(request,timeout=300) as response:data=json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail=exc.read(1200).decode("utf-8","replace");raise ApiError("Vertex AI: "+detail) from exc
+    predictions=data.get("predictions") or []
+    if not predictions or not predictions[0].get("bytesBase64Encoded"):raise ApiError("Vertex AI nie zwróciło obrazu.")
+    result=__import__("base64").b64decode(predictions[0]["bytesBase64Encoded"])
+    return save_graphic_layout(root,ident,"wide",result,ai=True,detail=True)
+
+
 def clean_base_url(value: str) -> str:
     """Allow HTTPS endpoints or explicit HTTP loopback for local providers (e.g. Ollama)."""
     if not isinstance(value, str) or not value.strip():
@@ -991,7 +1024,7 @@ class ReviewHandler(SimpleHTTPRequestHandler):
         if parts.path == "/api/replicate-check":
             if not self._local_origin(): return self._json(403,{"error":"Wymagany jest lokalny panel."})
             return self._json(200,check_replicate_token(self.headers.get("X-Replicate-Token","")))
-        if parts.path in ("/api/graphic-layout", "/api/graphic-ai", "/api/graphic-external"):
+        if parts.path in ("/api/graphic-layout", "/api/graphic-ai", "/api/graphic-external", "/api/graphic-vertex"):
             if not self._local_origin() or self.headers.get("Content-Type", "").lower() != "image/png":
                 return self._json(403, {"error": "Wymagany jest lokalny panel i PNG."})
             try:
@@ -1002,6 +1035,9 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 raw = self.rfile.read(length)
                 if len(raw) != length:
                     raise ApiError("Niekompletny PNG.")
+                if parts.path == "/api/graphic-vertex":
+                    result=generate_vertex_outpaint(ROOT,params.get("id",[""])[0],raw,params.get("prompt",[""])[0],self.headers.get("X-Vertex-Project",""),self.headers.get("X-Vertex-Location","europe-west4"))
+                    return self._json(200,result)
                 if parts.path == "/api/graphic-external":
                     token=self.headers.get("X-Replicate-Token","")
                     result=generate_replicate_outpaint(ROOT,params.get("id",[""])[0],raw,params.get("prompt",[""])[0],token)

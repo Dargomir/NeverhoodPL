@@ -182,3 +182,7 @@
 - Added Project ID, region and service-account JSON fields.
 - Added local validation of Google credentials; Vertex generation remains disabled until OAuth transport is connected.
 
+## 0.3.36
+- Added working Google Vertex AI Imagen 3 outpainting through local gcloud ADC authentication.
+- Uses the official masked outpainting request and keeps original graphics unchanged.
+

@@ -381,14 +381,16 @@
   widescreen4k.onclick = () => createLayout(wideKind(wideMethod.value));
   external4k.onclick = async () => {
     if(!selected || !sourceUsable || runningLayouts.size || queueRunning)return;
-    if(graphicConfig.provider==='vertex'){layoutInfo.textContent='Google Vertex AI jest skonfigurowany jako dostawca, ale jego test obrazu zostanie włączony po dodaniu autoryzacji OAuth.';return;}
-    const token=graphicConfig.apiKey||'';
+    const vertex=graphicConfig.provider==='vertex';
+    if(vertex && !graphicConfig.projectId){layoutInfo.textContent='Podaj Google Cloud Project ID w ustawieniach Grafik.';return;}
+    if(!vertex && !graphicConfig.apiKey){layoutInfo.textContent='W Ustawieniach Grafik zapisz token Replicate.';return;}
     if(!token){layoutInfo.textContent='W Ustawieniach AI wybierz Replicate FLUX Fill i wklej token API.';return;}
     const item=selected,image=$('graphicImage');setLayoutButtons(false);layoutProgress.hidden=false;layoutProgress.removeAttribute('value');layoutInfo.textContent='Replicate FLUX Fill: wysyłanie testu…';
     try{
       const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-      const response=await fetch('/api/graphic-external?id='+encodeURIComponent(item.id)+'&prompt='+encodeURIComponent(prompt.value||''),{method:'POST',headers:{'Content-Type':'image/png','X-Replicate-Token':token},body:blob});
+      const endpoint=vertex?'/api/graphic-vertex':'/api/graphic-external';const headers={'Content-Type':'image/png'};if(vertex){headers['X-Vertex-Project']=graphicConfig.projectId;headers['X-Vertex-Location']=graphicConfig.location||'europe-west4'}else headers['X-Replicate-Token']=graphicConfig.apiKey;
+      const response=await fetch(endpoint+'?id='+encodeURIComponent(item.id)+'&prompt='+encodeURIComponent(prompt.value||''),{method:'POST',headers,body:blob});
       const result=await response.json();if(!response.ok)throw Error(result.error||'Nie udało się wykonać testu Replicate.');
       updateEdit(item.id,{hd_queue_last_file:result.file,hd_queue_state:'done'});layoutInfo.textContent='Wynik Replicate zapisany. Oryginał pozostał bez zmian.';await showLayouts(item.id,result.file);
     }catch(error){layoutInfo.textContent=error.message||'Błąd Replicate.'}finally{layoutProgress.hidden=true;setLayoutButtons(!image.hidden&&image.complete)}
