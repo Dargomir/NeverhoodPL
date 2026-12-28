@@ -1,7 +1,7 @@
 {
-  "version": "0.3.56",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/ed1afa1701d0fff78d542350dc3832a576d551f5/releases/NeverhoodPL-0.3.56-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/a64041194fc4e839f64e0ef77e9db97dd4a27572",
-  "sha256": "0015482eca825001311e9f8031babe0088ce701ac357a9e0c58a6cbf402e8632",
-  "notes": "Purple category headers and queued rows."
+  "version": "0.3.57",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/caac22a057ac278b5e05f2ea393d4e56dd8d01a5/releases/NeverhoodPL-0.3.57-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/9d616a55abb463f1582c5942c0f06d1b653bf06b",
+  "sha256": "41bc73b460da9dc2e3d4f2dff0cece25787a368d6c9bcfe8ca563c12920e279f",
+  "notes": "Category selection checkboxes and select-all categories control."
 }
