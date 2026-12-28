@@ -277,3 +277,7 @@
 - Fix category status lookup to use actual graphics rather than row wrappers; evaluate all graphics even when filtered.
 - Add regression tests for completed single-item categories and stale queue metadata.
 
+## 0.3.60
+- Show all checked graphics categories together, with selected-item counts and one-click batch enqueue.
+- Add persistent per-graphic text/translation checkbox in individual and multi-category previews.
+
