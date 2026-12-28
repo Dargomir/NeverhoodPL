@@ -1,7 +1,7 @@
 {
-  "version": "0.3.34",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/63de41576dfe586c49d9660ab6b43de75f98d636/releases/NeverhoodPL-0.3.34-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/af664a29483aa445f5b77c9e4ddefebf1b82ea04",
-  "sha256": "9a721b3715777e40679c2d911633e21b094ab249dbdba9fe77a9c43953f0ad3f",
-  "notes": "AI settings save naming and no-charge Replicate connection test."
+  "version": "0.3.35",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/9c6e278413ef89ef8044938a2a3c0ccde07b6bd2/releases/NeverhoodPL-0.3.35-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/aaebaf3422f15c02c83d9ba9b7204bb38afadac1",
+  "sha256": "8fb96688ec15dd6066edb441cb11a37526a2bb003e5da7b9442c206c087e4902",
+  "notes": "Added Google Vertex AI / Imagen 3 graphics provider settings."
 }
