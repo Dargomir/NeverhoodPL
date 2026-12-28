@@ -1,6 +1,6 @@
 {
-  "version": "0.3.10",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.10-update.zip",
-  "sha256": "BA614E03AD667244362AFCCE99AA5714E3785C126F96C272B4DDDE65A5FFC109",
-  "notes": "Dekoder bitmap RLE, animacji i aliasów; poprawione podglądy."
+  "version": "0.3.12",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/main/releases/NeverhoodPL-0.3.12-update.zip",
+  "sha256": "885389D1830648DD743DD3216638719B65287B36D04D6A85EC26C7266A8B571B",
+  "notes": "Przycisk Bez zmian, parametry grafiki i powiększanie podglądu."
 }
