@@ -1,3 +1,8 @@
+## 0.3.30
+- Video catalog with prefix groups, editable local names, SMK metadata and on-demand MP4 previews.
+- Short 16:9 video test at 1080p/2160p; optional Real-ESRGAN per frame.
+- Smooth feathered panorama seams, preserving the deep original center.
+
 # Changelog Neverhood PL
 
 ## 0.3.29

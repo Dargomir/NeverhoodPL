@@ -240,7 +240,26 @@ class ProviderTests(unittest.TestCase):
             result=s.generate_texture_panorama(source,Path('mock'),lambda _:None)
         inpaint.assert_not_called()
         self.assertEqual(result.size,(3840,2160))
-        self.assertEqual(result.crop((480,0,3360,2160)).tobytes(),source.resize((2880,2160),Image.Resampling.NEAREST).tobytes())
+        self.assertEqual(result.crop((576,0,3264,2160)).tobytes(),source.resize((2880,2160),Image.Resampling.NEAREST).crop((96,0,2784,2160)).tobytes())
+
+
+    def test_smooth_seam_and_video_metadata(self):
+        from PIL import Image
+        bg=Image.new("RGB",(400,200),(0,0,0))
+        result=s.blend_panorama_seam(bg,Image.new("RGB",(200,200),(200,200,200)),(100,0,300,200),32)
+        self.assertEqual(result.getpixel((100,100)),(0,0,0))
+        self.assertTrue(0<result.getpixel((116,100))[0]<200)
+        self.assertEqual(result.getpixel((150,100)),(200,200,200))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/"video_source").mkdir()
+            (root/"video_source"/"C_TEST.smk").write_bytes(struct.pack("<4sIIIiI",b"SMK2",640,480,100,100,0))
+            item=s.video_index(root)["items"][0]
+            self.assertEqual((item["prefix"],item["duration_seconds"],item["fps"]),("C",10,10))
+            with self.assertRaises(s.ApiError):s.video_source(root,"../C_TEST.smk")
+        graph,box,size=s.video_filter(640,480,1080,1)
+        self.assertEqual((box,size),((240,0,1680,1080),(1920,1080)))
+        self.assertIn("fillborders",graph)
+        self.assertIn("alphamerge",graph)
 
 
 if __name__ == '__main__':unittest.main()

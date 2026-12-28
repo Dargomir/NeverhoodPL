@@ -374,7 +374,7 @@
     const items = d[mode].map(current);
     const done = items.filter(item => isDone(item.status)).length;
     const unchanged = items.filter(item => item.status === 'gotowe_bez_zmian').length;
-    const allItems = [...new Map([...d.texts, ...d.audio, ...(d.graphics_all || d.graphics_known)].map(x => [x.id, current(x)])).values()];
+    const allItems = [...new Map([...d.texts, ...d.audio, ...(d.graphics_all || d.graphics_known), ...d.videos].map(x => [x.id, current(x)])).values()];
     const allDone = allItems.filter(item => isDone(item.status)).length;
     $('progress').textContent = mode==='graphics_queue'?`Kolejka: ${items.filter(x=>jobState(x)==='done').length} / ${items.length} wygenerowane · cały projekt ${allDone} / ${allItems.length}`:`${done} / ${items.length} gotowe · bez zmian ${unchanged} · cały projekt ${allDone} / ${allItems.length}`;
   };
@@ -443,7 +443,61 @@
     const [aw,ah]=a.split('x').map(Number),[bw,bh]=b.split('x').map(Number);
     return bw*bh-aw*ah||bw-aw||bh-ah;
   }
+
+  // Local video catalog: source clips are never uploaded.
+  let videoGroups={},videoBusy=false,videoReady=false,videoActive='',videoRequest=0;
+  try{videoGroups=JSON.parse(localStorage.getItem('neverhoodpl-video-groups-v1')||'{}')||{}}catch{}
+  const videoExpanded=new Set();
+  async function videoFetch(path,body){
+    const res=await fetch(path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await res.json();if(!res.ok||data.error)throw Error(data.error||'Błąd serwera');return data;
+  }
+  async function loadVideos(){
+    const data=await videoFetch('/api/video-index');
+    d.videos=data.items||[];videoReady=data.ffmpeg;
+    for(const item of d.videos)ids.add(item.id);
+  }
+  $('tabVideo').onclick=async()=>{
+    changeMode('videos');$('videoInfo').textContent='Odczyt katalogu SMK…';
+    try{await loadVideos();if(mode!=='videos')return;rebuild();if(filtered.length)open(filtered[0]);else {$('title').textContent='Brak filmów';$('videoInfo').textContent='Uruchom extract_videos.bat, aby odczytać lokalne pliki SMK.'}}
+    catch(e){$('videoInfo').textContent=e.message}
+  };
+  function renderVideos(){
+    const q=$('search').value.toLowerCase(),f=$('filter').value,groups=new Map(),totals=new Map();
+    for(const item of d.videos){const x=current(item);totals.set(x.prefix,(totals.get(x.prefix)||0)+1);if(f&&x.status!==f)continue;if(q&&![x.name,x.notes,videoGroups[x.prefix]].some(v=>String(v||'').toLowerCase().includes(q)))continue;if(!groups.has(x.prefix))groups.set(x.prefix,[]);groups.get(x.prefix).push(item)}
+    $('list').replaceChildren();filtered=[];
+    for(const [prefix,items] of groups){
+      const group=document.createElement('details'),head=document.createElement('summary'),label=document.createElement('span'),name=document.createElement('input'),count=document.createElement('span'),body=document.createElement('div');
+      group.className='resolution-group';body.className='resolution-items';
+      label.textContent=prefix;name.className='video-group-name';name.placeholder='Nazwa robocza';name.value=videoGroups[prefix]||'';name.setAttribute('aria-label','Nazwa grupy '+prefix);name.onclick=e=>e.stopPropagation();name.onkeydown=e=>e.stopPropagation();name.oninput=()=>{videoGroups[prefix]=name.value;try{localStorage.setItem('neverhoodpl-video-groups-v1',JSON.stringify(videoGroups))}catch{}};
+      count.textContent=items.length===totals.get(prefix)?String(items.length):items.length+' / '+totals.get(prefix);head.append(label,name,count);
+      for(const item of items){const x=current(item),b=document.createElement('button');b.textContent=(isDone(x.status)?'✓ ':'')+x.name.replace(/[.]smk$/i,'')+' · '+x.duration_seconds+' s';b.title=x.name;b.className=(selected?.id===x.id?'active ':'')+(isDone(x.status)?'row-done':'');b.onclick=()=>open(item);body.append(b);filtered.push(item)}
+      group.append(head,body);group.open=!!q||!!f||videoExpanded.has(prefix)||items.some(x=>x.id===selected?.id);group.ontoggle=()=>{if(group.isConnected!==false&&!q&&!f){if(group.open)videoExpanded.add(prefix);else videoExpanded.delete(prefix)}};$('list').append(group)
+    }
+  }
+  function videoSetSrc(el,path){el.pause();if(path)el.src=path;else el.removeAttribute('src');el.load()}
+  function openVideo(item,preferred=''){
+    const x=d.videos.find(v=>v.id===item.id)||item;
+    $('title').textContent=x.name;$('meta').textContent=x.prefix+' · '+x.width+' × '+x.height+' px · '+x.duration_seconds+' s · '+x.fps.toFixed(2)+' fps · '+x.frames+' klatek';
+    $('videoOriginalLabel').textContent='Oryginał ('+x.width+' × '+x.height+' px)';
+    videoSetSrc($('videoOriginal'),x.preview);const sel=$('videoVersions');sel.replaceChildren();
+    for(const [i,v] of [...(x.versions||[])].reverse().entries()){const o=document.createElement('option');o.value=v.file;o.textContent='Wersja '+(i+1)+' · '+v.label;sel.append(o)}
+    sel.value=preferred||(x.versions?.[0]?.file||'');videoSetSrc($('videoResult'),sel.value);sel.disabled=!x.versions?.length;
+    $('videoInfo').textContent=videoBusy?(videoActive===x.name?'Przetwarzanie…':'Inny film jest przetwarzany.'):(videoReady?(x.preview?'Gotowy podgląd.':'Przygotuj podgląd MP4, aby odtworzyć SMK.'):'Zainstaluj FFmpeg, aby odtwarzać i skalować filmy.');
+    $('videoProgress').hidden=!videoBusy;for(const id of ['videoPrepare','videoWide','videoAI'])$(id).disabled=videoBusy||!videoReady;$('videoInstall').hidden=videoReady;$('videoInstall').disabled=videoBusy;
+  }
+  $('videoVersions').onchange=()=>videoSetSrc($('videoResult'),$('videoVersions').value);
+  async function runVideo(method){
+    if(mode!=='videos'||!selected||videoBusy)return;
+    const item=selected,req=++videoRequest;videoBusy=true;videoActive=item.name;openVideo(item);
+    const poll=setInterval(async()=>{try{const d=await videoFetch('/api/video-progress?name='+encodeURIComponent(item.name));if(mode==='videos'&&selected?.id===item.id&&videoBusy&&req===videoRequest)$('videoInfo').textContent=d.stage||'Przygotowanie…'}catch{}},1200);
+    let result,error;
+    try{result=await videoFetch('/api/video-generate',{name:item.name,method,seconds:Number($('videoSeconds').value),resolution:Number($('videoResolution').value)});await loadVideos()}catch(e){error=e.message}finally{clearInterval(poll);videoBusy=false;videoActive='';if(mode==='videos'&&selected){openVideo(selected,selected.id===item.id&&method!=='preview'?result?.file:'');if(selected.id===item.id)$('videoInfo').textContent=error||'Gotowe — porównaj oba filmy.'}}
+  }
+  $('videoPrepare').onclick=()=>runVideo('preview');$('videoWide').onclick=()=>runVideo('wide');$('videoAI').onclick=()=>runVideo('wide_ai');
+  $('videoInstall').onclick=async()=>{if(videoBusy)return;videoBusy=true;$('videoInstall').disabled=true;$('videoProgress').hidden=false;$('videoInfo').textContent='Instalowanie lokalnego FFmpeg w tools…';let error;try{await videoFetch('/api/video-install',{});await loadVideos()}catch(e){error=e.message}finally{videoBusy=false;$('videoProgress').hidden=true;$('videoInstall').disabled=false;if(mode==='videos'&&selected)openVideo(selected);if(error)$('videoInfo').textContent=error}};
   rebuild = function fixedRebuild() {
+    if(mode==="videos"){$("queueOverview").hidden=true;renderVideos();updateProgress();syncQueue();return;}
     if(mode==='graphics_queue'){renderQueue();updateProgress();syncQueue();return;}
     $('queueOverview').hidden=true;queueRows.clear();queueFilterReady=false;
     originalRebuild();
@@ -486,6 +540,7 @@
     if (dismissZoom) dismissZoom();
     if(mode==='graphics_all')expandedGroups.add(resolutionKey(item));
     originalOpen(item);
+    if(mode==="videos"){openVideo(item);return;}
     if (!mode.startsWith('graphics')) return;
     const value = current(item);
     wideMethod.value = wideKind(value.hd_queue?value.hd_queue_method:value.hd_method_preference);
@@ -533,5 +588,6 @@
   fetch('/api/health', {cache: 'no-store'}).then(response => response.json()).then(info => {
     const version = document.querySelector('.version');
     if (version && info.version) version.textContent = info.version;
+    if(info.ok===true)loadVideos().then(()=>{if(mode==='videos')rebuild();else updateProgress()}).catch(()=>{});
   }).catch(() => {});
 })();

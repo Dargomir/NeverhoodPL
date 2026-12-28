@@ -417,6 +417,19 @@ def restore_center(panorama, source, box, feather=12):
     return panorama
 
 
+def blend_panorama_seam(panorama, source, box, feather=96):
+    """Keep the interior intact, soften only the narrow transition band."""
+    from PIL import Image
+    x,y,r,b=box
+    center=source.convert("RGB").resize((r-x,b-y),Image.Resampling.LANCZOS)
+    if box==(0,0,*panorama.size):return center
+    # Smoothstep-like blur of the transition mask, never alter the deep interior.
+    matte=protected_mask(panorama.size,box,feather).crop(box)
+    matte=matte.point(lambda p:round(255*(p/255)**2*(3-2*p/255)))
+    panorama.paste(center,(x,y),matte)
+    return panorama
+
+
 def outpaint_image(image, prompt):
     from PIL import Image
     size = (1024,576)
@@ -467,7 +480,7 @@ def generate_detail_panorama(source, exe, prompt, progress):
     progress("4/4 – Real-ESRGAN: wynik 4K i przywrócenie środka")
     # Resize at 4K with AI, then restore independently upscaled center.
     final = upscale_esrgan(exe,refined,target)
-    return restore_center(final,center,box,feather=0)
+    return blend_panorama_seam(final,center,box)
 
 
 def generate_texture_panorama(source, exe, progress):
@@ -486,7 +499,7 @@ def generate_texture_panorama(source, exe, progress):
     draft=texture_canvas(draft_source,draft_size)
     progress("3/3 – Real-ESRGAN: skalowanie boków i złożenie panoramy")
     final=upscale_esrgan(exe,draft,target)
-    return restore_center(final,center,box,feather=0)
+    return blend_panorama_seam(final,center,box)
 
 
 def generate_graphic(root, ident, mode, raw, prompt):
@@ -533,7 +546,7 @@ def generate_graphic(root, ident, mode, raw, prompt):
                 if center_size!=size:
                     progress("Real-ESRGAN: przywrócenie niezależnie skalowanego środka")
                     center=upscale_esrgan(exe,source,center_size)
-                    final=restore_center(final,center,box,feather=0)
+                    final=blend_panorama_seam(final,center,box)
         buf = io.BytesIO(); final.save(buf, "PNG")
         return save_graphic_layout(root, ident, "element" if mode=="element" else "wide", buf.getvalue(), ai=True, detail=mode=="wide_detail",texture=mode=="wide_texture")
     finally:
@@ -662,6 +675,131 @@ def call_provider(config: dict, source: str) -> dict:
         raise ApiError("Odpowiedź dostawcy ma nieznany format. Sprawdź wybrany protokół API.") from None
 
 
+
+VIDEO_LOCK = threading.Lock()
+VIDEO_PROGRESS = {}
+VIDEO_NAME = re.compile(r"[A-Za-z0-9_.-]+\.smk", re.I)
+
+
+def video_source(root, name):
+    if not isinstance(name,str) or not VIDEO_NAME.fullmatch(name):
+        raise ApiError("Niepoprawna nazwa filmu.")
+    path=root/"video_source"/name
+    if not path.is_file():
+        raise ApiError("Nie znaleziono pliku SMK.")
+    return path
+
+
+def video_meta(path):
+    with path.open("rb") as f:
+        magic,w,h,frames,rate,flags=struct.unpack("<4sIIIiI",f.read(24))
+    if magic not in (b"SMK2",b"SMK4") or not (w and h and frames):
+        raise ValueError("Invalid SMK header")
+    fps=1000/rate if rate>0 else 100000/-rate if rate<0 else 10
+    return dict(width=w,height=h,frames=frames,fps=fps,duration_seconds=round(frames/fps,2))
+
+
+def ffmpeg_exe(root):
+    tool=root.parent/"tools"
+    for candidate in [tool/"ffmpeg"/"bin"/"ffmpeg.exe",*sorted((tool/"video-ffmpeg"/"imageio_ffmpeg"/"binaries").glob("ffmpeg*.exe"))]:
+        if candidate.is_file():return str(candidate)
+    return shutil.which("ffmpeg")
+
+
+def install_video_tools(root):
+    if ffmpeg_exe(root):return
+    target=root.parent/"tools"/"video-ffmpeg"
+    target.mkdir(parents=True,exist_ok=True)
+    subprocess.run([sys.executable,"-m","pip","install","--upgrade","--target",str(target),"imageio-ffmpeg"],check=True,timeout=600)
+    if not ffmpeg_exe(root):raise ApiError("Instalacja nie udostepnila FFmpeg.")
+
+
+def video_index(root):
+    items=[]
+    for path in (root/"video_source").glob("*.smk"):
+        try:meta=video_meta(path)
+        except (ValueError,OSError,struct.error):continue
+        stem=path.stem
+        preview=root/"video_preview"/(stem+".mp4")
+        versions=[]
+        for f in sorted((root/"video_4k").glob(stem+"--*.mp4"),key=lambda x:x.stat().st_mtime,reverse=True):
+            versions.append(dict(file="video_4k/"+f.name,label=f.stem[len(stem)+2:]))
+        items.append(dict(id="video:"+path.name,name=path.name,prefix=stem.split("_")[0],archive=stem.split("_")[0],status="do_przegladu",preview="video_preview/"+preview.name if preview.is_file() else "",versions=versions,**meta))
+    return dict(items=sorted(items,key=lambda x:(x["prefix"],x["duration_seconds"],x["name"])),ffmpeg=bool(ffmpeg_exe(root)))
+
+
+def video_filter(width,height,target_h,mask_index):
+    tw=target_h*16//9
+    scale=min(tw/width,target_h/height)
+    w=min(tw,max(2,round(width*scale/2)*2));h=min(target_h,max(2,round(height*scale/2)*2))
+    x=(tw-w)//2;y=(target_h-h)//2
+    box=(x,y,x+w,y+h)
+    # Stretch only the outermost pixels, smooth the background and feather the seam.
+    graph=(f"[0:v]scale={w}:{h}:flags=lanczos,setsar=1,split=2[base][fg];"
+           f"[base]pad={tw}:{target_h}:{x}:{y},fillborders=left={x}:right={tw-w-x}:top={y}:bottom={target_h-h-y}:mode=smear,boxblur=12:2[bg];"
+           f"[{mask_index}:v]format=gray[mask];[fg][mask]alphamerge[front];"
+           f"[bg][front]overlay={x}:{y}:shortest=1[out]")
+    return graph,box,(tw,target_h)
+
+
+def generate_video(root,name,method,seconds=5,resolution=1080):
+    src=video_source(root,name);meta=video_meta(src)
+    if method not in ("preview","wide","wide_ai") or seconds not in (0,5,10,30) or resolution not in (1080,2160):
+        raise ApiError("Niepoprawne ustawienia filmu.")
+    if method=="wide_ai" and (seconds==0 or seconds>10):raise ApiError("Test AI: wybierz maksymalnie 10 sekund.")
+    ff=ffmpeg_exe(root)
+    if not ff:raise ApiError("Najpierw zainstaluj FFmpeg.")
+    if not VIDEO_LOCK.acquire(blocking=False):raise ApiError("Inny film jest przetwarzany.")
+    gpu=False
+    def stage(label):VIDEO_PROGRESS[name]=label
+    try:
+        if method=="wide_ai":
+            gpu=GRAPHIC_LOCK.acquire(blocking=False)
+            if not gpu:raise ApiError("GPU jest zajete przez grafike.")
+        folder=root/("video_preview" if method=="preview" else "video_4k");folder.mkdir(parents=True,exist_ok=True)
+        suffix=f"--{method}-{resolution}p-{seconds or 'full'}s-{uuid.uuid4().hex[:8]}"
+        dst=folder/(src.stem+("" if method=="preview" else suffix)+".mp4")
+        if method=="preview" and dst.is_file():return {"file":folder.name+"/"+dst.name}
+        tempout=dst.with_suffix(".tmp.mp4")
+        try:
+            with tempfile.TemporaryDirectory(prefix="video-test-") as temp:
+                temp=Path(temp);inputs=["-i",str(src)];audio="0:a:0?"
+                if method=="wide_ai":
+                    exe=root.parent/"tools"/"Real-ESRGAN"/"realesrgan-ncnn-vulkan.exe"
+                    if not exe.is_file():raise ApiError("Brak lokalnego Real-ESRGAN.")
+                    frames=temp/"frames";out=temp/"upscaled";frames.mkdir();out.mkdir()
+                    stage("1/3: dekodowanie klatek")
+                    subprocess.run([ff,"-y","-i",str(src),"-t",str(seconds),"-map","0:v:0","-fps_mode","passthrough",str(frames/"%06d.png")],check=True,capture_output=True,timeout=600)
+                    stage("2/3: Real-ESRGAN (klatki)")
+                    subprocess.run([str(exe),"-i",str(frames),"-o",str(out),"-n","realesrgan-x4plus","-s","4","-f","png"],cwd=exe.parent,check=True,capture_output=True,timeout=7200)
+                    inputs=["-framerate",str(meta["fps"]),"-i",str(out/"%06d.png"),"-i",str(src)];audio="1:a:0?"
+                args=[ff,"-y","-hide_banner",*inputs]
+                if method!="preview":
+                    from PIL import Image
+                    graph,box,size=video_filter(meta["width"],meta["height"],resolution,2 if method=="wide_ai" else 1)
+                    mask=protected_mask(size,box,64 if resolution==1080 else 128).crop(box).point(lambda p:round(255*(p/255)**2*(3-2*p/255)))
+                    mask.save(temp/"mask.png")
+                    args+=["-loop","1","-i",str(temp/"mask.png"),"-filter_complex",graph,"-map","[out]"]
+                else:args+=["-map","0:v:0"]
+                args+=["-map",audio,"-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart"]
+                if method!="preview" and seconds:args+=["-t",str(seconds)]
+                if method=="wide_ai":args+=["-shortest"]
+                stage("Kodowanie MP4")
+                proc=subprocess.run([*args,str(tempout)],capture_output=True,timeout=3600)
+                if proc.returncode:raise ApiError("FFmpeg: "+proc.stderr.decode("utf-8","replace")[-1400:])
+                tempout.replace(dst)
+                stage("Gotowe")
+                return {"file":folder.name+"/"+dst.name}
+        finally:
+            tempout.unlink(missing_ok=True)
+    except Exception:
+        stage("Blad przetwarzania")
+        raise
+    finally:
+        if gpu:GRAPHIC_LOCK.release()
+        VIDEO_LOCK.release()
+
+
 class ReviewHandler(SimpleHTTPRequestHandler):
     # Do not log request content, URL, or credentials. Local static resources only.
     def log_message(self, fmt, *args):
@@ -696,6 +834,11 @@ class ReviewHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/health":
             return self._json(200, {"ok": True, "version": VERSION})
         parts = urllib.parse.urlsplit(self.path)
+        if parts.path == "/api/video-index":
+            return self._json(200,video_index(ROOT))
+        if parts.path == "/api/video-progress":
+            name=urllib.parse.parse_qs(parts.query).get("name",[""])[0]
+            return self._json(200,{"stage":VIDEO_PROGRESS.get(name,"")})
         if parts.path == "/api/graphic-progress":
             try:
                 ident = graphic_layout_id(urllib.parse.parse_qs(parts.query).get("id", [""])[0])
@@ -708,12 +851,58 @@ class ReviewHandler(SimpleHTTPRequestHandler):
                 return self._json(200, {"files":list_graphic_layouts(ROOT,ident)})
             except (ApiError, OSError) as exc:
                 return self._json(400, {"error": str(exc)})
+        # Browser video seeking requires byte-range support.
+        if parts.path.startswith(("/video_preview/","/video_4k/")):
+            folder,_,name=urllib.parse.unquote(parts.path).lstrip("/").partition("/")
+            if not re.fullmatch(r"[A-Za-z0-9_.-]+[.]mp4",name):
+                return self.send_error(404)
+            path=ROOT/folder/name
+            if not path.is_file():return self.send_error(404)
+            size=path.stat().st_size
+            header=self.headers.get("Range")
+            start,end=0,size-1
+            if header:
+                match=re.fullmatch(r"bytes=(\d*)-(\d*)",header)
+                if not match or not any(match.groups()):return self.send_error(416)
+                a,b=match.groups()
+                if not a:start=max(0,size-int(b))
+                else:start=int(a);end=min(end,int(b)) if b else end
+                if start>end or start>=size:
+                    self.send_response(416);self.send_header("Content-Range",f"bytes */{size}");self.end_headers();return
+            self.send_response(206 if header else 200)
+            self.send_header("Content-Type","video/mp4")
+            self.send_header("Accept-Ranges","bytes")
+            self.send_header("Content-Length",str(end-start+1))
+            if header:self.send_header("Content-Range",f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            try:
+                with path.open("rb") as f:
+                    f.seek(start);remaining=end-start+1
+                    while remaining:
+                        block=f.read(min(remaining,1024*1024))
+                        if not block:break
+                        self.wfile.write(block);remaining-=len(block)
+            except (BrokenPipeError,ConnectionResetError):pass
+            return
         if self.path == "/":
             self.path = "/review.html"
         super().do_GET()
 
     def do_POST(self):
         parts = urllib.parse.urlsplit(self.path)
+        if parts.path in ("/api/video-generate","/api/video-install"):
+            if not self._local_origin() or not self.headers.get("Content-Type","").lower().startswith("application/json"):
+                return self._json(403,{"error":"Wymagany jest lokalny panel."})
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if not 0<length<=4096:raise ApiError("Niepoprawne zadanie.")
+                payload=json.loads(self.rfile.read(length))
+                if parts.path=="/api/video-install":
+                    install_video_tools(ROOT)
+                    return self._json(200,{"ok":True})
+                return self._json(200,generate_video(ROOT,payload.get("name"),payload.get("method"),payload.get("seconds",5),payload.get("resolution",1080)))
+            except (ApiError,ValueError,TypeError,OSError,subprocess.SubprocessError) as exc:
+                return self._json(400,{"error":str(exc)})
         if parts.path == "/api/graphic-discard":
             if not self._local_origin() or not self.headers.get("Content-Type","").lower().startswith("application/json"):
                 return self._json(403,{"error":"Wymagany jest lokalny panel."})
@@ -787,7 +976,12 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--install-image-ai", action="store_true", help="Install portable local image tools for GTX 10 series")
+    parser.add_argument("--install-video-tools",action="store_true")
     args = parser.parse_args()
+    if args.install_video_tools:
+        install_video_tools(ROOT)
+        print("FFmpeg gotowy.")
+        return
     if args.install_image_ai:
         try:
             install_image_ai()
