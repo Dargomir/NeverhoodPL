@@ -177,3 +177,8 @@
 - Added a no-charge Replicate token/account connectivity check.
 - Clarified that authentication success does not imply free credits for FLUX Fill Pro.
 
+## 0.3.35
+- Added Google Cloud Vertex AI / Imagen 3 Editing as the graphics provider option.
+- Added Project ID, region and service-account JSON fields.
+- Added local validation of Google credentials; Vertex generation remains disabled until OAuth transport is connected.
+
