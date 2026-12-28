@@ -1,7 +1,7 @@
 {
-  "version": "0.3.38",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/8b1ffbfe2713cba550a86e8a577b0477e965823a/releases/NeverhoodPL-0.3.38-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/fb314ac5b535835fd89e318860d1501d800e8f4d",
-  "sha256": "21846d7c6e5b87287ed37631543eaac4547e52b948b2eef10d85872704ad73ab",
-  "notes": "One global AI save button and outside-click save/close."
+  "version": "0.3.39",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/bf75000da1acebd184000ad0f967f88c8f6174c9/releases/NeverhoodPL-0.3.39-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/4e921e4c9a20ecff2e51f4b3735b6cbaccd516e4",
+  "sha256": "25733fde16032c01609de968d2cf719ce18c6c05ff015f57ea8ef673e9c1b971",
+  "notes": "Fix external image test, ADC connection and 4K result."
 }
