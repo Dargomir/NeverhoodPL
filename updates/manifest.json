@@ -1,7 +1,7 @@
 {
-  "version": "0.3.57",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/caac22a057ac278b5e05f2ea393d4e56dd8d01a5/releases/NeverhoodPL-0.3.57-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/9d616a55abb463f1582c5942c0f06d1b653bf06b",
-  "sha256": "41bc73b460da9dc2e3d4f2dff0cece25787a368d6c9bcfe8ca563c12920e279f",
-  "notes": "Category selection checkboxes and select-all categories control."
+  "version": "0.3.58",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/66bd66bf9c77c7d96d2cc1713d4526c65d9b6ffc/releases/NeverhoodPL-0.3.58-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/403c9557a6449a1d2fb982e49bf35cad33b24dd8",
+  "sha256": "2e3aed3fd27276874371b1ded1de70bf0ac0f1bb57b09daa71055143d762d1ec",
+  "notes": "Accepted categories are green and checked regardless of former queue method."
 }
