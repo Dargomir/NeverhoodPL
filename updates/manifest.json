@@ -1,7 +1,7 @@
 {
-  "version": "0.3.48",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/3e0ee1bad3c06cc1f1616e86899463bc28fd9165/releases/NeverhoodPL-0.3.48-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/d0568f36d8ebceaf1c348432b3c2ef1bc4518a28",
-  "sha256": "2dac06046c5ddbabe3589920d477c0e6ebe773229300da960c5f86448b1fa6d5",
-  "notes": "Aligned graphics controls and renamed immediate execution toggle."
+  "version": "0.3.49",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/6248347e41daa5925595e3eaf71d12916b0955e7/releases/NeverhoodPL-0.3.49-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/f2d517bde93796854931b64b3b9bd0c61febc968",
+  "sha256": "6d1a342e7db4ef64b11fc2b2be247759ac797578fd0c2008dc36e6abb4cc8558",
+  "notes": "Queue item X removal and bulk removal of selected items."
 }
