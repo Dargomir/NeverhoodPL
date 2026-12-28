@@ -56,7 +56,7 @@
     graphicDetails.style.whiteSpace='normal';graphicDetails.style.lineHeight='1.25';
     titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
   }
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.58';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.59';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
@@ -795,8 +795,8 @@
     $('queueOverview').hidden=true;queueRows.clear();queueFilterReady=false;categoryPreview.hidden=true;
     originalRebuild();
     if (mode.startsWith('graphics')) {
-      const rows = Array.from($('list').children),groups=new Map(),totals=new Map();
-      for(const item of graphicsItems()){const key=resolutionKey(item);totals.set(key,(totals.get(key)||0)+1);}
+      const rows = Array.from($('list').children),groups=new Map(),allGroups=new Map();
+      for(const item of graphicsItems()){const key=resolutionKey(item);if(!allGroups.has(key))allGroups.set(key,[]);allGroups.get(key).push(item);}
       filtered.forEach((item,index) => {
         const v=current(item), row=rows[index]; if(!row) return;
         const state=queueActive===v.id?'running':v.hd_queue?(v.hd_queue_state==='error'?'error':'queued'):v.hd_queue_state;
@@ -810,11 +810,11 @@
       const categoryTop=document.createElement('label');categoryTop.className='category-select-all';categoryTop.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0 10px;color:#cbd0cc;font-weight:650';
       const categoryAll=document.createElement('input');categoryAll.type='checkbox';categoryAll.setAttribute('aria-label','Zaznacz wszystkie kategorie');
       categoryTop.append(categoryAll,document.createTextNode(' Zaznacz wszystkie kategorie'));$('list').before(categoryTop);
-      categoryAll.onchange=()=>{const checks=$('list').querySelectorAll('details.resolution-group summary input[type="checkbox"]');checks.forEach(check=>{check.checked=categoryAll.checked;check.dispatchEvent(new Event('change',{bubbles:false}));});};
+      categoryAll.onchange=()=>{const checks=$('list').querySelectorAll('details.resolution-group summary input[type="checkbox"]');checks.forEach(check=>{if(check.disabled)return;check.checked=categoryAll.checked;check.dispatchEvent(new Event('change',{bubbles:false}));});};
       const ordered=[];
       const filtering=Boolean($('search').value||$('filter').value);
       for(const key of [...groups.keys()].sort(groupSort)){
-        const entries=groups.get(key),group=document.createElement('details');
+        const entries=groups.get(key),allItems=allGroups.get(key)||[],group=document.createElement('details');
         group.className='resolution-group'+(key==='640x480'?' standard':'');
          const summary=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
          const categoryCheck=document.createElement('input');categoryCheck.type='checkbox';categoryCheck.setAttribute('aria-label','Zaznacz kategorię '+key);
@@ -822,10 +822,12 @@
          categoryCheck.onclick=event=>event.stopPropagation();
          categoryCheck.onchange=event=>{event.stopPropagation();for(const entry of entries){categoryCheck.checked?queueSelected.add(entry.item.id):queueSelected.delete(entry.item.id);}categorySelection.clear();for(const entry of entries)if(categoryCheck.checked)categorySelection.add(entry.item.id);};
         label.textContent=key==='unknown'?'Nieznana rozdzielczość':key.replace('x',' × ')+' px';
-        count.textContent=entries.length===totals.get(key)?String(entries.length):`${entries.length} / ${totals.get(key)}`;
-         const categoryAccepted=entries.length>0&&entries.every(entry=>isDone(current(entry).status));
-         const categoryQueued=entries.some(entry=>{const value=current(entry);return !!value.hd_queue||!!value.hd_queue_method||['queued','running','error'].includes(value.hd_queue_state)||jobState(value)==='queued';});
+        count.textContent=entries.length===allItems.length?String(entries.length):`${entries.length} / ${allItems.length}`;
+         const categoryAccepted=allItems.length>0&&allItems.every(item=>isDone(current(item).status));
+         const categoryQueued=allItems.some(item=>{const value=current(item);return !isDone(value.status)&&(value.hd_queue===true||runningLayouts.has(value.id));});
          categoryCheck.checked=categoryAccepted||entries.every(entry=>queueSelected.has(entry.item.id));
+         categoryCheck.disabled=categoryAccepted;
+         if(categoryAccepted)categoryCheck.style.accentColor='#76be8f';
          const acceptedMark=document.createElement('span');acceptedMark.className='category-accepted';acceptedMark.textContent=categoryAccepted?'✓':'';acceptedMark.title=categoryAccepted?'Wszystkie elementy kategorii zaakceptowane':'';acceptedMark.style.cssText='margin-left:10px;color:#76be8f;font-weight:800';
          summary.append(categoryCheck,label,count,acceptedMark);
          if(categoryAccepted)summary.classList.add('category-complete');

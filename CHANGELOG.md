@@ -273,3 +273,7 @@
 ## 0.3.58
 - Fully completed categories now always take precedence over queue state: green color and checked category checkbox.
 
+## 0.3.59
+- Fix category status lookup to use actual graphics rather than row wrappers; evaluate all graphics even when filtered.
+- Add regression tests for completed single-item categories and stale queue metadata.
+
