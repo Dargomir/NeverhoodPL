@@ -4,6 +4,29 @@ from unittest.mock import patch, Mock
 import scan_audio as s
 
 class TestScan(unittest.TestCase):
+    def test_large_second_pass_preserves_existing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);audio=root/'extracted'/'audio_candidates';audio.mkdir(parents=True)
+            model=root/'model.bin';model.write_bytes(b'test')
+            rows=[dict(id=ident,file=f'audio_candidates/{ident}.wav',duration_seconds='2',category='sfx_or_voice',status='do_odsluchania',english='') for ident in ('effect','voice','known')]
+            for row in rows:(root/'extracted'/row['file']).write_bytes(b'dummy')
+            with (root/'extracted'/'audio_review.csv').open('w',encoding='utf-8',newline='') as out:
+                w=csv.DictWriter(out,fieldnames=rows[0],delimiter=';');w.writeheader();w.writerows(rows)
+            old={'effect':{'vad_status':'no_speech','whisper_status':'not_run'},'voice':{'vad_status':'uncertain','whisper_status':'no_text'},'known':{'vad_status':'speech','whisper_status':'recognized','english':'Original'}}
+            s.write_results(root,old)
+            with patch.object(s,'transcribe',side_effect=['Hello!', 'Alternate', '[noise]']) as transcribe:
+                edits=s.scan_large(root,'fake',model)
+                self.assertEqual(transcribe.call_count,1)
+                self.assertEqual(edits['voice']['english'],'Hello!')
+                self.assertEqual(edits['voice']['whisper_large_candidate'],'Hello!')
+                self.assertEqual(edits['known'],old['known'])
+                self.assertEqual(edits['effect'],old['effect'])
+                s.scan_large(root,'fake',model)
+                self.assertEqual(transcribe.call_count,1)
+                edits=s.scan_large(root,'fake',model,all_audio=True)
+                self.assertEqual(transcribe.call_count,3)
+                self.assertEqual(edits['known']['english'],'Original')
+                self.assertEqual(json.loads((root/'extracted'/'whisper_results.before-large-v3.json').read_text())['edits'],old)
     def test_vad_triage(self):
         self.assertEqual(s.vad_fields([.02,.03],2)['vad_status'],'no_speech')
         self.assertEqual(s.vad_fields([.01],.1)['vad_status'],'uncertain')

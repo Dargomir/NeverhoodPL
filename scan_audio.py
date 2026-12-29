@@ -7,6 +7,9 @@ BASE = Path(__file__).resolve().parent
 MODEL = "ggml-base.en-q5_1.bin"
 URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + MODEL
 SHA256 = "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"
+LARGE_MODEL = "ggml-large-v3-q5_0.bin"
+LARGE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/87cd18b47b941d2f65d09981dad23bb7d0481c77/" + LARGE_MODEL
+LARGE_SHA256 = "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"
 VAD_VERSION = "6.2.0"
 
 def get_vad(root, install=False):
@@ -70,11 +73,12 @@ def digest(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
-def get_model(root, explicit=None, download=False):
-    candidates = [Path(explicit)] if explicit else [root / "models" / MODEL, Path.home() / "Downloads" / MODEL]
+def get_model(root, explicit=None, download=False, large=False):
+    filename, url, expected = (LARGE_MODEL, LARGE_URL, LARGE_SHA256) if large else (MODEL, URL, SHA256)
+    candidates = [Path(explicit)] if explicit else [root / "models" / filename, Path.home() / "Downloads" / filename]
     for path in candidates:
         if path.is_file():
-            if digest(path) != SHA256:
+            if digest(path) != expected:
                 raise RuntimeError(f"Niepoprawna suma SHA256 modelu: {path}")
             return path.resolve()
     if not download:
@@ -82,10 +86,14 @@ def get_model(root, explicit=None, download=False):
     path = candidates[0]
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".bin.part")
-    print("Pobieranie oficjalnego modelu Whisper (59,7 MB)...", flush=True)
-    with urllib.request.urlopen(URL, timeout=60) as response, partial.open("wb") as target:
-        shutil.copyfileobj(response, target)
-    if digest(partial) != SHA256:
+    print(f"Pobieranie modelu Whisper {'Large V3 Q5 (ok. 1,08 GB)' if large else 'Base English (59,7 MB)'} do {path} ...", flush=True)
+    with urllib.request.urlopen(url, timeout=120) as response, partial.open("wb") as target:
+        total=int(response.headers.get('Content-Length') or 0); received=0; last=0
+        while chunk:=response.read(1024*1024):
+            target.write(chunk);received+=len(chunk)
+            if received-last>=10*1024*1024 or received==total:
+                print(f"  {received/1e6:.0f} MB"+(f" / {total/1e6:.0f} MB ({received*100/total:.0f}%)" if total else ""),flush=True);last=received
+    if digest(partial) != expected:
         raise RuntimeError("Niepoprawna suma SHA256 pobranego modelu.")
     partial.replace(path)
     return path.resolve()
@@ -119,7 +127,7 @@ def transcribe(ffmpeg, input_path, model_name, work, duration):
     output.unlink(missing_ok=True)
     proc = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-v", "error", "-i", str(input_path),
         "-vn", "-af", f"whisper=model={model_name}:language=en:translate=false:queue=30:use_gpu=false:destination=transcript.txt:format=text",
-        "-f", "null", "-"], cwd=work, capture_output=True, timeout=max(120, int(duration * 12 + 120)))
+        "-f", "null", "-"], cwd=work, capture_output=True, timeout=max(600, int(duration * 45 + 300)) if model_name==LARGE_MODEL else max(120, int(duration * 12 + 120)))
     if proc.returncode:
         raise RuntimeError(proc.stderr.decode("utf-8", "replace")[-800:])
     return output.read_text(encoding="utf-8", errors="replace") if output.is_file() else ""
@@ -134,6 +142,53 @@ def write_results(root, edits):
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"schema":1,"project":"NeverhoodPL","edits":edits}, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(path)
+
+def scan_large(root, ffmpeg, model, limit=None, all_audio=False):
+    """Independent second-pass proposals; retain old transcripts and manual edits."""
+    root=root.resolve(); extracted=root/'extracted';audio_root=(extracted/'audio_candidates').resolve()
+    cache=extracted/'whisper_results.json'
+    if not cache.is_file() and not all_audio:
+        raise RuntimeError('Najpierw uruchom skan Silero/Whisper Base lub wybierz --all-audio.')
+    edits=json.loads(cache.read_text(encoding='utf-8')).get('edits',{}) if cache.is_file() else {}
+    if cache.is_file():
+        backup=extracted/'whisper_results.before-large-v3.json'
+        if not backup.exists(): shutil.copy2(cache,backup)
+    with (extracted/'audio_review.csv').open(encoding='utf-8-sig',newline='') as f: rows=list(csv.DictReader(f,delimiter=';'))
+    jobs=[]
+    for row in rows:
+        previous=edits.get(row['id'],{})
+        if row.get('english','').strip() or row.get('status')!='do_odsluchania': continue
+        if previous.get('whisper_large_status') in ('recognized','no_text','uncertain','too_short'): continue
+        if not all_audio and (previous.get('whisper_status')=='recognized' or previous.get('vad_status') not in ('speech','uncertain')): continue
+        jobs.append(row)
+    print(f'Whisper Large V3 Q5: {len(jobs)} plików do analizy na CPU.',flush=True)
+    new=0
+    with tempfile.TemporaryDirectory(prefix='large-v3-',dir=model.parent) as directory:
+        work=Path(directory);local_model=work/LARGE_MODEL
+        try: os.link(model,local_model)
+        except OSError: shutil.copyfile(model,local_model)
+        for row in jobs:
+            if limit is not None and new>=limit: break
+            ident=row['id'];previous=edits.get(ident,{});fields={**previous,'whisper_large_model':'Large V3 Q5'}
+            path=(extracted/row['file']).resolve()
+            try:
+                duration=float(row['duration_seconds'])
+                if not path.is_relative_to(audio_root) or path.suffix.lower()!='.wav' or not path.is_file(): raise RuntimeError('Brak prawidłowej ścieżki audio')
+                if duration<0.04:
+                    result={'whisper_status':'too_short'}
+                else:
+                    print(f'[{new+1}/{min(len(jobs),limit) if limit is not None else len(jobs)}] {ident} — transkrypcja ({duration:.1f} s)...',flush=True)
+                    result=classify(transcribe(ffmpeg,path,LARGE_MODEL,work,duration),row['category'])
+                fields['whisper_large_status']=result['whisper_status']
+                fields['whisper_large_candidate']=result.get('english',result.get('whisper_candidate',''))
+                if result['whisper_status']=='recognized' and not previous.get('english'):
+                    fields.update(english=result['english'],whisper_status='recognized',status=result['status'],transcription_origin='whisper-large-v3')
+            except Exception as exc:
+                fields['whisper_large_status']='error';print(f'  {ident}: {exc}',flush=True)
+            edits[ident]=fields;new+=1;write_results(root,edits)
+            print(f'  {ident}: {fields["whisper_large_status"]}',flush=True)
+    print(f'Przeskanowano Large V3 w tej sesji: {new}. Otwórz ponownie panel.',flush=True)
+    return edits
 
 def scan(root, ffmpeg, model, limit=None, vad=None, vad_only=False):
     root = root.resolve()
@@ -205,12 +260,19 @@ if __name__ == "__main__":
     p.add_argument("--limit", type=int)
     p.add_argument("--vad-only", action="store_true", help="Tylko wykrywanie potencjalnej mowy, bez Whisper")
     p.add_argument("--whisper-only", action="store_true", help="Starszy tryb bez Silero VAD")
+    p.add_argument("--large-v3", action="store_true", help="Drugi przebieg Whisper Large V3 Q5 dla niepewnych wyników")
+    p.add_argument("--all-audio", action="store_true", help="Przy --large-v3 sprawdź też pozostałe pliki")
     args = p.parse_args()
     try:
         if args.vad_only and args.whisper_only: p.error("Wybierz tylko jeden tryb skanowania.")
+        if args.large_v3 and (args.vad_only or args.whisper_only): p.error("--large-v3 jest osobnym trybem.")
+        if args.all_audio and not args.large_v3: p.error("--all-audio wymaga --large-v3.")
         ffmpeg = get_ffmpeg(args.ffmpeg, args.root, require_whisper=not args.vad_only)
-        vad = None if args.whisper_only else get_vad(args.root, args.download)
-        model = None if args.vad_only else get_model(args.root, args.model, args.download)
-        scan(args.root, ffmpeg, model, args.limit, vad=vad, vad_only=args.vad_only)
+        if args.large_v3:
+            scan_large(args.root,ffmpeg,get_model(args.root,args.model,args.download,large=True),args.limit,args.all_audio)
+        else:
+            vad = None if args.whisper_only else get_vad(args.root, args.download)
+            model = None if args.vad_only else get_model(args.root, args.model, args.download)
+            scan(args.root, ffmpeg, model, args.limit, vad=vad, vad_only=args.vad_only)
     except Exception as exc:
         p.exit(1, f"Błąd: {exc}\n")

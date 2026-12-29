@@ -286,3 +286,7 @@
 - Separate likely speech, likely non-speech, and uncertain results; do not mark any as approved automatically.
 - Add audio detector labels and filters; keep the scanner and launcher in update packages.
 
+## 0.3.62
+- Add optional Whisper Large V3 Q5 second-pass audio transcription, verified download and resumable results.
+- Preserve Base results and manual edits; add a separate Large V3 candidate and result filters.
+
