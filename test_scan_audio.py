@@ -1,11 +1,58 @@
 import csv, json, tempfile, unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 import scan_audio as s
 
 class TestScan(unittest.TestCase):
+    def test_vad_triage(self):
+        self.assertEqual(s.vad_fields([.02,.03],2)['vad_status'],'no_speech')
+        self.assertEqual(s.vad_fields([.01],.1)['vad_status'],'uncertain')
+        self.assertEqual(s.vad_fields([.31,.1],2)['vad_status'],'uncertain')
+        self.assertEqual(s.vad_fields([.62,.65],2)['vad_status'],'speech')
+        self.assertEqual(s.vad_fields([.9],2)['vad_status'],'speech')
+
+    def test_vad_then_whisper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); audio=root/'extracted'/'audio_candidates';audio.mkdir(parents=True)
+            model=root/'model.bin';model.write_bytes(b'test')
+            rows=[dict(id=ident,file=f'audio_candidates/{ident}.wav',duration_seconds='2',category='sfx_or_voice',status='do_odsluchania',english='') for ident in ('effect','voice','uncertain')]
+            for row in rows:(root/'extracted'/row['file']).write_bytes(b'dummy')
+            with (root/'extracted'/'audio_review.csv').open('w',encoding='utf-8',newline='') as out:
+                w=csv.DictWriter(out,fieldnames=rows[0],delimiter=';');w.writeheader();w.writerows(rows)
+            vad=Mock();vad.detect.side_effect=lambda ff,path,duration:s.vad_fields({'effect':[.01], 'voice':[.9], 'uncertain':[.3]}[path.stem],duration)
+            with patch.object(s,'transcribe',side_effect=['Hello!', '[noise]']) as transcribe:
+                edits=s.scan(root,'fake',None,vad=vad,vad_only=True)
+                self.assertEqual(transcribe.call_count,0)
+                self.assertEqual(edits['effect']['status'],'brak_rozpoznanej_mowy')
+                self.assertEqual(edits['voice']['status'],'niejasne')
+                self.assertEqual(edits['voice']['vad_status'],'speech')
+                self.assertEqual(edits['uncertain']['vad_status'],'uncertain')
+                edits=s.scan(root,'fake',model,vad=vad)
+                self.assertEqual(transcribe.call_count,2)
+                self.assertEqual(edits['voice']['english'],'Hello!')
+                self.assertEqual(edits['uncertain']['status'],'niejasne')
+                self.assertEqual(edits['effect']['whisper_status'],'not_run')
+                s.scan(root,'fake',model,vad=vad)
+                self.assertEqual(transcribe.call_count,2)
+
+    def test_onnx_input_and_reset(self):
+        import numpy as np
+        vad=s.SileroVad.__new__(s.SileroVad);vad.np=np;vad.session=Mock()
+        calls=[]
+        def inference(outputs,inputs):
+            calls.append(inputs)
+            return np.array([[.7]],dtype=np.float32),inputs['state']+1
+        vad.session.run.side_effect=inference
+        list(vad.probabilities(np.ones(600,dtype=np.float32)))
+        list(vad.probabilities(np.ones(512,dtype=np.float32)))
+        self.assertEqual(calls[0]['input'].shape,(1,576))
+        self.assertEqual(calls[0]['sr'].item(),16000)
+        self.assertTrue(np.all(calls[1]['state']==1))
+        self.assertTrue(np.all(calls[1]['input'][0,:64]==1))
+        self.assertTrue(np.all(calls[2]['state']==0))
+        self.assertTrue(np.all(calls[2]['input'][0,:64]==0))
     def test_classification(self):
-        self.assertEqual(s.classify("[music] (noise) ", "sfx_or_voice")["status"], "brak_rozpoznanej_mowy")
+        self.assertEqual(s.classify("[music] (noise) ♪", "sfx_or_voice")["status"], "brak_rozpoznanej_mowy")
         self.assertEqual(s.classify("Hello!", "sfx_or_voice")["english"], "Hello!")
         self.assertEqual(s.classify("Where are we?", "cutscene")["status"], "mowa_mieszana")
         self.assertEqual(s.classify("Thank you for watching.", "sfx_or_voice")["whisper_status"], "uncertain")
@@ -32,4 +79,3 @@ class TestScan(unittest.TestCase):
                 self.assertEqual(mock.call_count,2)
 if __name__=="__main__":
     unittest.main()
-

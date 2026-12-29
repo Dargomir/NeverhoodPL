@@ -9,6 +9,8 @@ FILES = (
     "CHANGELOG.md",
     "review_server.py",
     "update_neverhood.py",
+    "scan_audio.py",
+    "scan_audio.bat",
     "extracted/review.html",
     "extracted/review_fix.js",
 )

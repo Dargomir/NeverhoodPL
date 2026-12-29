@@ -281,3 +281,8 @@
 - Show all checked graphics categories together, with selected-item counts and one-click batch enqueue.
 - Add persistent per-graphic text/translation checkbox in individual and multi-category previews.
 
+## 0.3.61
+- Add local CPU-based Silero VAD (ONNX) to audio scanning, with an optional VAD-only first pass.
+- Separate likely speech, likely non-speech, and uncertain results; do not mark any as approved automatically.
+- Add audio detector labels and filters; keep the scanner and launcher in update packages.
+

@@ -56,7 +56,7 @@
     graphicDetails.style.whiteSpace='normal';graphicDetails.style.lineHeight='1.25';
     titleGroup.append(graphicTitle,graphicDetails);graphicActions.insertBefore(titleGroup,graphicActions.firstChild);
   }
-  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.60';
+  const versionBadge=document.querySelector('.version'); if(versionBadge) versionBadge.textContent='0.3.61';
   if($('tabQueue')?.firstChild) $('tabQueue').firstChild.textContent='Kolejka';
   const uploadGraphic = $('uploadGraphic'), graphicUpload = $('graphicUpload');
   const originalZoom = $('zoomGraphic');
