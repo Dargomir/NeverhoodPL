@@ -1,7 +1,7 @@
 {
-  "version": "0.3.61",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/abd6b2773376ed4da6a10b5c329091295a52a880/releases/NeverhoodPL-0.3.61-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/a9fcf913238bc789a34804e6d7952d2dea056da9",
-  "sha256": "9d21c0e5638c6e254a72b90ed5f6dc2e5e8c0ef09ecd9ee33d91a99ef6964ec9",
-  "notes": "Local Silero VAD audio triage, optional Whisper, audio filters."
+  "version": "0.3.62",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/100411e60e526937bf2f7134b05aca840cffc7cd/releases/NeverhoodPL-0.3.62-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/436cd726121e80a9840e3ce3549f5ddca1ac68a9",
+  "sha256": "2a687abbd96ea70ac282752d3665d622efba13df1cbf1719ab0a88a9b44a8166",
+  "notes": "Whisper Large V3 Q5 second-pass audio transcription and result filters."
 }
