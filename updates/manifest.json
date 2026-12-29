@@ -1,7 +1,7 @@
 {
-  "version": "0.3.60",
-  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/43eadcd51f1d6a208077312aa543682ea54b77ea/releases/NeverhoodPL-0.3.60-update.zip",
-  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/1dd2311cb59b98bca6c0dacd6e76d9ed69f40166",
-  "sha256": "b094015830fefa01bf182391477906d7547b289d01187ab17d3d93d4e0d19f43",
-  "notes": "Multi-category graphics contact sheet, batch queue submission and persistent translation-needed flags."
+  "version": "0.3.61",
+  "package_url": "https://raw.githubusercontent.com/Dargomir/NeverhoodPL/abd6b2773376ed4da6a10b5c329091295a52a880/releases/NeverhoodPL-0.3.61-update.zip",
+  "package_api_url": "https://api.github.com/repos/Dargomir/NeverhoodPL/git/blobs/a9fcf913238bc789a34804e6d7952d2dea056da9",
+  "sha256": "9d21c0e5638c6e254a72b90ed5f6dc2e5e8c0ef09ecd9ee33d91a99ef6964ec9",
+  "notes": "Local Silero VAD audio triage, optional Whisper, audio filters."
 }
